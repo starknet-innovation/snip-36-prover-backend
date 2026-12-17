@@ -11,7 +11,7 @@
   "dependencies": {
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "starknet": "^10.8.0"
+    "starknet": "^11.14.0"
   },
   "devDependencies": {
     "@types/react": "^19.3.3",
