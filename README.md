@@ -2,6 +2,18 @@
 
 Developer tooling for proving SNIP-36 virtual block execution using the stwo-cairo prover.
 
+## Which version should I use?
+
+| Starknet network | CLI and proving dependencies | Validation |
+| --- | --- | --- |
+| **Sepolia** (`SN_SEPOLIA`) | [v2.0.0](https://github.com/starknet-innovation/snip-36-prover-backend/releases/tag/v2.0.0) + [deps-v17](https://github.com/starknet-innovation/snip-36-prover-backend/releases/tag/deps-v17) · SHARP 8.0.2 RC1 | [Source build passed counter and L2→L1 messages](https://github.com/starknet-innovation/snip-36-prover-backend/actions/runs/51062816854) on December 22, 2026. |
+| **Mainnet** (`SN_MAIN`) | [v1.4.1](https://github.com/starknet-innovation/snip-36-prover-backend/releases/tag/v1.4.1) + [deps-v15](https://github.com/starknet-innovation/snip-36-prover-backend/releases/tag/deps-v15) · last verified release pair | [Published Linux x86-64 CLI passed both tests](https://github.com/starknet-innovation/snip-36-prover-backend/actions/runs/42895121399) on November 10, 2026. **v2.0.0 is unverified on Mainnet.** |
+
+**Breaking change.** v2.0.0 changes the proof parameters. Regenerate proofs with
+the matching runner and verifier. Changing `STARKNET_CHAIN_ID` does not switch
+prover versions. Keep separate working directories for each network and avoid
+`latest` on Mainnet. These tests document past acceptance by the network verifier.
+
 ## Overview
 
 [SNIP-36](https://community.starknet.io/t/snip-36-in-protocol-proof-verification/116123) introduces **virtual blocks** — off-chain execution of a single `INVOKE_FUNCTION` transaction against a reference Starknet block, proven via the stwo-cairo prover. The virtual OS is a stripped-down Starknet OS (Cairo 1 only, restricted syscalls, single transaction, no block preprocessing).
@@ -59,15 +71,14 @@ older image tags from before that switch may be amd64-only.
 > `curl` / `download-deps.sh`) carry the Gatekeeper quarantine attribute.
 > Clear it with `xattr -dr com.apple.quarantine <path>`.
 
-## Breaking change in source builds
+## v2.0.0 proving stack
 
-Use `snip36 setup` to rebuild the runner for SHARP 8.0.2 RC1
-(`9ec459a7`, Cairo VM 4.0.2). The proof parameters changed. Use a matching
-verifier and regenerate proofs. The standalone `proving-utils` binary still
-uses `nightly-2026-01-15`. Prebuilt setup uses the previous stack in `deps-v16`
-until the matching dependency bundle is published and pinned.
+Both source and prebuilt setup use sequencer `1e9fb7a3` and the low-memory
+SHARP 8.0.2 RC1 prover (`9ec459a7`, Cairo VM 4.0.2). Run `snip36 setup --prebuilt`
+after upgrading the CLI. The standalone `proving-utils` binary still uses
+`nightly-2026-01-15` for source builds.
 
-## v1.4.2 low-memory V2 release
+### Previous releases
 
 [v1.4.2](https://github.com/starknet-innovation/snip-36-prover-backend/releases/tag/v1.4.2)
 pins [deps-v16](https://github.com/starknet-innovation/snip-36-prover-backend/releases/tag/deps-v16),
@@ -77,7 +88,7 @@ records proof-byte equivalence, memory measurements and source-profile Sepolia
 validation. Those source tests are distinct from testing the exact published
 release artifacts on-chain.
 
-## v1.4.1 live network validation
+### Historical v1.4.1 network tests
 
 On 2026-11-10, the published `v1.4.1` Linux x86-64 CLI, with `deps-v15`, passed the counter (`snip36 e2e`) and L2→L1 messages (`snip36 e2e-messages`) tests on both networks. The downloaded CLI archive checksum was verified, and the binary used in both runs matched the published release binary byte-for-byte.
 
@@ -92,6 +103,8 @@ These runs cover the counter and messages flows; CoinFlip settlement and wagerin
 
 ## Quick Start
 
+These instructions target **Sepolia**. For Mainnet, see [Networks](#networks).
+
 ### 1. Build the CLI
 
 ```bash
@@ -102,7 +115,7 @@ Or skip the Rust toolchain entirely and install a prebuilt CLI from a `v*`
 GitHub release:
 
 ```bash
-curl -fsSL https://github.com/starknet-innovation/snip-36-prover-backend/releases/latest/download/install.sh | sh
+curl -fsSL https://github.com/starknet-innovation/snip-36-prover-backend/releases/download/v2.0.0/install.sh | sh -s -- v2.0.0
 ```
 
 ### 2. Set up external dependencies (prover + runner)
@@ -121,7 +134,7 @@ The Sierra compiler is installed under `deps/compiler-tools` and passed to the
 runner via `CARGO_TOOLS_ROOT`, so the prebuilt runner is relocatable.
 `./scripts/download-deps.sh [TAG]` does the same without a built CLI.
 
-The v1.4.2 CLI pins `deps-v16`, which includes the reviewed lower-memory V2
+The v2.0.0 CLI pins `deps-v17`, which includes the optimized low-memory V2
 virtual-OS runner. Source builds also select this profile by default
 (`snip36 setup`); use `snip36 setup --stock-prover` to build upstream instead.
 Fixture proofs match stock V2 bytes; striped reconstruction reduces peak memory. See the [profile and reproducible checks](vendor/low-memory-prover/README.md#v2-port).
@@ -184,25 +197,20 @@ snip36 health   # on-chain: RPC, balance, full flow
 ```bash
 snip36 e2e                           # counter
 snip36 e2e-messages                  # L2→L1 messages
-snip36 --env-file .env.mainnet e2e   # run the same flow on mainnet
 ```
 
 ## Networks
 
-Latest successful on-chain test runs:
+See [Which version should I use?](#which-version-should-i-use) for the CLI
+and dependency versions tested on each network.
 
-| Network | `snip36` version | Prover deps | Evidence |
-|---------|------------------|-------------|----------|
-| Sepolia | [`v1.2.5`](https://github.com/starknet-innovation/snip-36-prover-backend/releases/tag/v1.2.5) | [`deps-v10`](https://github.com/starknet-innovation/snip-36-prover-backend/releases/tag/deps-v10) | [Sepolia Health Check, 2026-08-10](https://github.com/starknet-innovation/snip-36-prover-backend/actions/runs/31389001246) passed `snip36 e2e` and `snip36 e2e-messages`, and verified program hash `0x53f6c9fcfd31d27279ff7d7e422b44623550a732b59fe193354a7316a96daa1`. |
-| Mainnet | [`v1.2.5`](https://github.com/starknet-innovation/snip-36-prover-backend/releases/tag/v1.2.5) | [`deps-v10`](https://github.com/starknet-innovation/snip-36-prover-backend/releases/tag/deps-v10) | [Mainnet E2E, 2026-08-10](https://github.com/starknet-innovation/snip-36-prover-backend/actions/runs/31389527344) verified `SN_MAIN`, passed `snip36 e2e` and `snip36 e2e-messages`, and verified program hash `0x53f6c9fcfd31d27279ff7d7e422b44623550a732b59fe193354a7316a96daa1`. |
+For the historical Mainnet setup,
+install the pinned CLI in a separate directory and run setup there:
 
-The table records successful on-chain runs, not offline release smoke tests.
-Update it after a newer release has passed the corresponding network run.
-Both `v1.2.5` runs above were dispatched against the `v1.2.5` tag itself, so the
-cited evidence is the released artifact rather than a nearby commit. `v1.2.5` is
-a dependency-maintenance release that reuses the exact `deps-v10` artifacts; its
-[release workflow](https://github.com/starknet-innovation/snip-36-prover-backend/actions/runs/31384372393)
-smoke-tested all three platform bundles and published the multi-arch image.
+```bash
+curl -fsSL https://github.com/starknet-innovation/snip-36-prover-backend/releases/download/v1.4.1/install.sh | SNIP36_INSTALL_DIR="$PWD/bin" sh -s -- v1.4.1
+./bin/snip36 setup --prebuilt
+```
 
 If the e2e fails at gateway submission with
 `VALIDATE_FAILURE ... exceed balance`, the CI account is underfunded rather than
@@ -211,8 +219,8 @@ price, so the *balance* must cover the maximum resource bounds even though actua
 burn per run is a small fraction of that. Top the account up well above the
 current bound, since the threshold tracks L1 gas volatility.
 
-The default CI schedule runs against sepolia; mainnet runs are opt-in via
-GitHub `workflow_dispatch` (pick `mainnet` from the `network` input). The CI
+Scheduled CI runs on Sepolia. Mainnet runs require an explicit
+`workflow_dispatch` on a compatible revision. CI
 reads `MAINNET_*` secret equivalents (`MAINNET_STARKNET_RPC_URL`,
 `MAINNET_STARKNET_ACCOUNT_ADDRESS`, `MAINNET_STARKNET_PRIVATE_KEY`,
 `MAINNET_STARKNET_GATEWAY_URL`) and sets `STARKNET_CHAIN_ID=SN_MAIN` for the
@@ -277,7 +285,7 @@ docker run --rm \
   -e STARKNET_RPC_URL=https://... \
   -e STARKNET_ACCOUNT_ADDRESS=0x... \
   -e STARKNET_PRIVATE_KEY=0x... \
-  ghcr.io/starknet-innovation/snip-36-prover-backend:latest \
+  ghcr.io/starknet-innovation/snip-36-prover-backend:2.0.0 \
   prove virtual-os --tx-hash 0x... --block-number N --rpc-url https://...
 ```
 

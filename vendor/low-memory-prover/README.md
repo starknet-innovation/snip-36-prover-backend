@@ -9,6 +9,7 @@ snip36 setup
 scripts/check-low-memory-prover.sh
 ```
 
+The v2.0.0 CLI pins `deps-v17` for SHARP 8.0.2 RC1 on Sepolia.
 The v1.4.2 CLI pins the `deps-v16` prebuilt bundle with the reviewed V2
 low-memory runner. The older v1.4.1 / `deps-v15` artifacts retain their upstream
 V2 runner. For source builds, `--stock-prover` restores upstream for either
