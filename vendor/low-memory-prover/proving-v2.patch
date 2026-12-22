@@ -87,11 +87,1309 @@ index 386cf120..f0d2315d 100644
      let circuit_hash = compute_circuit_hash(
          &component_log_sizes,
          pcs_config.fri_params.log_blowup_factor,
+diff --git a/crates/circuit_prover/src/witness/components/blake_g_gate.rs b/crates/circuit_prover/src/witness/components/blake_g_gate.rs
+index 07987701..0cf380e1 100644
+--- a/crates/circuit_prover/src/witness/components/blake_g_gate.rs
++++ b/crates/circuit_prover/src/witness/components/blake_g_gate.rs
+@@ -169,40 +169,42 @@ pub fn write_trace(
+     .map(|col| Col::<SimdBackend, M31>::from_iter(col.iter().map(|&x| M31::from(x))).data)
+     .collect_vec();
+
+-    let (trace, lookup_data, sub_component_inputs) =
+-        write_trace_simd(packed_inputs, preprocessed_columns);
+-    for inputs in sub_component_inputs.verify_bitwise_xor_8 {
+-        verify_bitwise_xor_8_state.add_packed_inputs(&inputs, 0);
+-    }
+-    for inputs in sub_component_inputs.verify_bitwise_xor_8_b {
+-        verify_bitwise_xor_8_state.add_packed_inputs(&inputs, 1);
+-    }
+-    for inputs in sub_component_inputs.verify_bitwise_xor_12 {
+-        verify_bitwise_xor_12_state.add_packed_inputs(&inputs, 0);
+-    }
+-    for inputs in sub_component_inputs.verify_bitwise_xor_4 {
+-        verify_bitwise_xor_4_state.add_packed_inputs(&inputs, 0);
+-    }
+-    for inputs in sub_component_inputs.verify_bitwise_xor_9 {
+-        verify_bitwise_xor_9_state.add_packed_inputs(&inputs, 0);
+-    }
+-    for inputs in sub_component_inputs.verify_bitwise_xor_7 {
+-        verify_bitwise_xor_7_state.add_packed_inputs(&inputs, 0);
+-    }
++    let (trace, lookup_data) = write_trace_simd(packed_inputs, preprocessed_columns);
++    XorLookup::count(
++        &[
++            &lookup_data.verify_bitwise_xor_8_0,
++            &lookup_data.verify_bitwise_xor_8_1,
++            &lookup_data.verify_bitwise_xor_8_2,
++            &lookup_data.verify_bitwise_xor_8_3,
++            &lookup_data.verify_bitwise_xor_8_4,
++            &lookup_data.verify_bitwise_xor_8_5,
++        ],
++        |input| verify_bitwise_xor_8_state.add_input(input, 0),
++    );
++    XorLookup::count(
++        &[&lookup_data.verify_bitwise_xor_8_b_0, &lookup_data.verify_bitwise_xor_8_b_1],
++        |input| verify_bitwise_xor_8_state.add_input(input, 1),
++    );
++    XorLookup::count(
++        &[&lookup_data.verify_bitwise_xor_12_0, &lookup_data.verify_bitwise_xor_12_1],
++        |input| verify_bitwise_xor_12_state.add_input(input),
++    );
++    XorLookup::count(
++        &[&lookup_data.verify_bitwise_xor_4_0, &lookup_data.verify_bitwise_xor_4_1],
++        |input| verify_bitwise_xor_4_state.add_input(input, 0),
++    );
++    XorLookup::count(
++        &[&lookup_data.verify_bitwise_xor_9_0, &lookup_data.verify_bitwise_xor_9_1],
++        |input| verify_bitwise_xor_9_state.add_input(input, 0),
++    );
++    XorLookup::count(
++        &[&lookup_data.verify_bitwise_xor_7_0, &lookup_data.verify_bitwise_xor_7_1],
++        |input| verify_bitwise_xor_7_state.add_input(input, 0),
++    );
+
+     (trace, Claim { log_size }, InteractionClaimGenerator { log_size, lookup_data })
+ }
+
+-#[derive(Uninitialized, IterMut, ParIterMut)]
+-struct SubComponentInputs {
+-    verify_bitwise_xor_8: [Vec<verify_bitwise_xor_8::PackedInputType>; 6],
+-    verify_bitwise_xor_8_b: [Vec<verify_bitwise_xor_8::PackedInputType>; 2],
+-    verify_bitwise_xor_12: [Vec<verify_bitwise_xor_12::PackedInputType>; 2],
+-    verify_bitwise_xor_4: [Vec<verify_bitwise_xor_4::PackedInputType>; 2],
+-    verify_bitwise_xor_9: [Vec<verify_bitwise_xor_9::PackedInputType>; 2],
+-    verify_bitwise_xor_7: [Vec<verify_bitwise_xor_7::PackedInputType>; 2],
+-}
+-
+ #[allow(clippy::useless_conversion)]
+ #[allow(unused_variables)]
+ #[allow(clippy::double_parens)]
+@@ -210,29 +212,22 @@ struct SubComponentInputs {
+ fn write_trace_simd(
+     inputs: Vec<PackedInputType>,
+     preprocessed_columns: Vec<Vec<PackedM31>>,
+-) -> (ComponentTrace<N_TRACE_COLUMNS>, LookupData, SubComponentInputs) {
++) -> (ComponentTrace<N_TRACE_COLUMNS>, LookupData) {
+     let log_n_packed_rows = inputs.len().ilog2();
+     let log_size = log_n_packed_rows + LOG_N_LANES;
+-    let (mut trace, mut lookup_data, mut sub_component_inputs) = unsafe {
++    let (mut trace, mut lookup_data) = unsafe {
+         (
+             ComponentTrace::<N_TRACE_COLUMNS>::uninitialized(log_size),
+             LookupData::uninitialized(log_n_packed_rows),
+-            SubComponentInputs::uninitialized(log_n_packed_rows),
+         )
+     };
+
+-    let M31_112558620 = PackedM31::broadcast(M31::from(112558620));
+     let M31_128 = PackedM31::broadcast(M31::from(128));
+     let M31_16 = PackedM31::broadcast(M31::from(16));
+     let M31_256 = PackedM31::broadcast(M31::from(256));
+     let M31_378353459 = PackedM31::broadcast(M31::from(378353459));
+     let M31_4096 = PackedM31::broadcast(M31::from(4096));
+-    let M31_45448144 = PackedM31::broadcast(M31::from(45448144));
+     let M31_512 = PackedM31::broadcast(M31::from(512));
+-    let M31_521092554 = PackedM31::broadcast(M31::from(521092554));
+-    let M31_62225763 = PackedM31::broadcast(M31::from(62225763));
+-    let M31_648362599 = PackedM31::broadcast(M31::from(648362599));
+-    let M31_95781001 = PackedM31::broadcast(M31::from(95781001));
+     let UInt16_12 = PackedUInt16::broadcast(UInt16::from(12));
+     let UInt16_7 = PackedUInt16::broadcast(UInt16::from(7));
+     let UInt16_8 = PackedUInt16::broadcast(UInt16::from(8));
+@@ -252,594 +247,499 @@ fn write_trace_simd(
+         blake_g_gate_multiplicity,
+     ]: [Vec<PackedM31>; 11] = preprocessed_columns.try_into().unwrap();
+
+-    (
+-        trace.par_iter_mut(),
+-        lookup_data.par_iter_mut(),
+-        sub_component_inputs.par_iter_mut(),
+-        inputs.into_par_iter(),
+-    )
++    (trace.par_iter_mut(), lookup_data.par_iter_mut(), inputs.into_par_iter())
+         .into_par_iter()
+         .enumerate()
+-        .for_each(
+-            |(row_index, (row, lookup_data, sub_component_inputs, blake_g_gate_input))| {
+-                let blake_g_gate_input_addr_a = blake_g_gate_input_addr_a[row_index];
+-                let blake_g_gate_input_addr_b = blake_g_gate_input_addr_b[row_index];
+-                let blake_g_gate_input_addr_c = blake_g_gate_input_addr_c[row_index];
+-                let blake_g_gate_input_addr_d = blake_g_gate_input_addr_d[row_index];
+-                let blake_g_gate_input_addr_f0 = blake_g_gate_input_addr_f0[row_index];
+-                let blake_g_gate_input_addr_f1 = blake_g_gate_input_addr_f1[row_index];
+-                let blake_g_gate_output_addr_a = blake_g_gate_output_addr_a[row_index];
+-                let blake_g_gate_output_addr_b = blake_g_gate_output_addr_b[row_index];
+-                let blake_g_gate_output_addr_c = blake_g_gate_output_addr_c[row_index];
+-                let blake_g_gate_output_addr_d = blake_g_gate_output_addr_d[row_index];
+-                let blake_g_gate_multiplicity = blake_g_gate_multiplicity[row_index];
+-                let input_a_limb_0_col0 = blake_g_gate_input[0].low().as_m31();
+-                *row[0] = input_a_limb_0_col0;
+-                let input_a_limb_1_col1 = blake_g_gate_input[0].high().as_m31();
+-                *row[1] = input_a_limb_1_col1;
+-                let input_b_limb_0_col2 = blake_g_gate_input[1].low().as_m31();
+-                *row[2] = input_b_limb_0_col2;
+-                let input_b_limb_1_col3 = blake_g_gate_input[1].high().as_m31();
+-                *row[3] = input_b_limb_1_col3;
+-                let input_c_limb_0_col4 = blake_g_gate_input[2].low().as_m31();
+-                *row[4] = input_c_limb_0_col4;
+-                let input_c_limb_1_col5 = blake_g_gate_input[2].high().as_m31();
+-                *row[5] = input_c_limb_1_col5;
+-                let input_d_limb_0_col6 = blake_g_gate_input[3].low().as_m31();
+-                *row[6] = input_d_limb_0_col6;
+-                let input_d_limb_1_col7 = blake_g_gate_input[3].high().as_m31();
+-                *row[7] = input_d_limb_1_col7;
+-                let input_f0_limb_0_col8 = blake_g_gate_input[4].low().as_m31();
+-                *row[8] = input_f0_limb_0_col8;
+-                let input_f0_limb_1_col9 = blake_g_gate_input[4].high().as_m31();
+-                *row[9] = input_f0_limb_1_col9;
+-                let input_f1_limb_0_col10 = blake_g_gate_input[5].low().as_m31();
+-                *row[10] = input_f1_limb_0_col10;
+-                let input_f1_limb_1_col11 = blake_g_gate_input[5].high().as_m31();
+-                *row[11] = input_f1_limb_1_col11;
+-                let input_a_tag_limb_0_col12 = blake_g_gate_input[6].low().as_m31();
+-                *row[12] = input_a_tag_limb_0_col12;
+-                let input_a_tag_limb_1_col13 = blake_g_gate_input[6].high().as_m31();
+-                *row[13] = input_a_tag_limb_1_col13;
+-                let input_b_tag_limb_0_col14 = blake_g_gate_input[7].low().as_m31();
+-                *row[14] = input_b_tag_limb_0_col14;
+-                let input_b_tag_limb_1_col15 = blake_g_gate_input[7].high().as_m31();
+-                *row[15] = input_b_tag_limb_1_col15;
+-                let input_c_tag_limb_0_col16 = blake_g_gate_input[8].low().as_m31();
+-                *row[16] = input_c_tag_limb_0_col16;
+-                let input_c_tag_limb_1_col17 = blake_g_gate_input[8].high().as_m31();
+-                *row[17] = input_c_tag_limb_1_col17;
+-                let input_d_tag_limb_0_col18 = blake_g_gate_input[9].low().as_m31();
+-                *row[18] = input_d_tag_limb_0_col18;
+-                let input_d_tag_limb_1_col19 = blake_g_gate_input[9].high().as_m31();
+-                *row[19] = input_d_tag_limb_1_col19;
+-
+-                // Triple Sum 32.
+-
+-                let triple_sum32_res_tmp_754f3_0 =
+-                    (((blake_g_gate_input[0]) + (blake_g_gate_input[1])) + (blake_g_gate_input[4]));
+-                let triple_sum32_res_limb_0_col20 = triple_sum32_res_tmp_754f3_0.low().as_m31();
+-                *row[20] = triple_sum32_res_limb_0_col20;
+-                let triple_sum32_res_limb_1_col21 = triple_sum32_res_tmp_754f3_0.high().as_m31();
+-                *row[21] = triple_sum32_res_limb_1_col21;
+-                let triple_sum_32_output_tmp_754f3_3 = triple_sum32_res_tmp_754f3_0;
+-
+-                // Xor Rot 32 R 16.
+-
+-                // Split 16 Low Part Size 8.
+-
+-                let ms_8_bits_tmp_754f3_4 =
+-                    ((triple_sum_32_output_tmp_754f3_3.low()) >> (UInt16_8));
+-                let ms_8_bits_col22 = ms_8_bits_tmp_754f3_4.as_m31();
+-                *row[22] = ms_8_bits_col22;
+-                let split_16_low_part_size_8_output_tmp_754f3_5 = [
+-                    ((triple_sum32_res_limb_0_col20) - ((ms_8_bits_col22) * (M31_256))),
+-                    ms_8_bits_col22,
+-                ];
+-
+-                // Split 16 Low Part Size 8.
+-
+-                let ms_8_bits_tmp_754f3_6 =
+-                    ((triple_sum_32_output_tmp_754f3_3.high()) >> (UInt16_8));
+-                let ms_8_bits_col23 = ms_8_bits_tmp_754f3_6.as_m31();
+-                *row[23] = ms_8_bits_col23;
+-                let split_16_low_part_size_8_output_tmp_754f3_7 = [
+-                    ((triple_sum32_res_limb_1_col21) - ((ms_8_bits_col23) * (M31_256))),
+-                    ms_8_bits_col23,
+-                ];
+-
+-                // Split 16 Low Part Size 8.
+-
+-                let ms_8_bits_tmp_754f3_8 = ((blake_g_gate_input[3].low()) >> (UInt16_8));
+-                let ms_8_bits_col24 = ms_8_bits_tmp_754f3_8.as_m31();
+-                *row[24] = ms_8_bits_col24;
+-                let split_16_low_part_size_8_output_tmp_754f3_9 =
+-                    [((input_d_limb_0_col6) - ((ms_8_bits_col24) * (M31_256))), ms_8_bits_col24];
+-
+-                // Split 16 Low Part Size 8.
+-
+-                let ms_8_bits_tmp_754f3_10 = ((blake_g_gate_input[3].high()) >> (UInt16_8));
+-                let ms_8_bits_col25 = ms_8_bits_tmp_754f3_10.as_m31();
+-                *row[25] = ms_8_bits_col25;
+-                let split_16_low_part_size_8_output_tmp_754f3_11 =
+-                    [((input_d_limb_1_col7) - ((ms_8_bits_col25) * (M31_256))), ms_8_bits_col25];
+-
+-                // Bitwise Xor Num Bits 8.
+-
+-                let xor_tmp_754f3_12 =
+-                    ((PackedUInt16::from_m31(split_16_low_part_size_8_output_tmp_754f3_5[0]))
+-                        ^ (PackedUInt16::from_m31(split_16_low_part_size_8_output_tmp_754f3_9[0])));
+-                let xor_col26 = xor_tmp_754f3_12.as_m31();
+-                *row[26] = xor_col26;
+-                *sub_component_inputs.verify_bitwise_xor_8[0] = [
+-                    split_16_low_part_size_8_output_tmp_754f3_5[0],
+-                    split_16_low_part_size_8_output_tmp_754f3_9[0],
+-                    xor_col26,
+-                ];
+-                *lookup_data.verify_bitwise_xor_8_0 = [
+-                    M31_112558620,
++        .for_each(|(row_index, (row, lookup_data, blake_g_gate_input))| {
++            let blake_g_gate_input_addr_a = blake_g_gate_input_addr_a[row_index];
++            let blake_g_gate_input_addr_b = blake_g_gate_input_addr_b[row_index];
++            let blake_g_gate_input_addr_c = blake_g_gate_input_addr_c[row_index];
++            let blake_g_gate_input_addr_d = blake_g_gate_input_addr_d[row_index];
++            let blake_g_gate_input_addr_f0 = blake_g_gate_input_addr_f0[row_index];
++            let blake_g_gate_input_addr_f1 = blake_g_gate_input_addr_f1[row_index];
++            let blake_g_gate_output_addr_a = blake_g_gate_output_addr_a[row_index];
++            let blake_g_gate_output_addr_b = blake_g_gate_output_addr_b[row_index];
++            let blake_g_gate_output_addr_c = blake_g_gate_output_addr_c[row_index];
++            let blake_g_gate_output_addr_d = blake_g_gate_output_addr_d[row_index];
++            let blake_g_gate_multiplicity = blake_g_gate_multiplicity[row_index];
++            let input_a_limb_0_col0 = blake_g_gate_input[0].low().as_m31();
++            *row[0] = input_a_limb_0_col0;
++            let input_a_limb_1_col1 = blake_g_gate_input[0].high().as_m31();
++            *row[1] = input_a_limb_1_col1;
++            let input_b_limb_0_col2 = blake_g_gate_input[1].low().as_m31();
++            *row[2] = input_b_limb_0_col2;
++            let input_b_limb_1_col3 = blake_g_gate_input[1].high().as_m31();
++            *row[3] = input_b_limb_1_col3;
++            let input_c_limb_0_col4 = blake_g_gate_input[2].low().as_m31();
++            *row[4] = input_c_limb_0_col4;
++            let input_c_limb_1_col5 = blake_g_gate_input[2].high().as_m31();
++            *row[5] = input_c_limb_1_col5;
++            let input_d_limb_0_col6 = blake_g_gate_input[3].low().as_m31();
++            *row[6] = input_d_limb_0_col6;
++            let input_d_limb_1_col7 = blake_g_gate_input[3].high().as_m31();
++            *row[7] = input_d_limb_1_col7;
++            let input_f0_limb_0_col8 = blake_g_gate_input[4].low().as_m31();
++            *row[8] = input_f0_limb_0_col8;
++            let input_f0_limb_1_col9 = blake_g_gate_input[4].high().as_m31();
++            *row[9] = input_f0_limb_1_col9;
++            let input_f1_limb_0_col10 = blake_g_gate_input[5].low().as_m31();
++            *row[10] = input_f1_limb_0_col10;
++            let input_f1_limb_1_col11 = blake_g_gate_input[5].high().as_m31();
++            *row[11] = input_f1_limb_1_col11;
++            let input_a_tag_limb_0_col12 = blake_g_gate_input[6].low().as_m31();
++            *row[12] = input_a_tag_limb_0_col12;
++            let input_a_tag_limb_1_col13 = blake_g_gate_input[6].high().as_m31();
++            *row[13] = input_a_tag_limb_1_col13;
++            let input_b_tag_limb_0_col14 = blake_g_gate_input[7].low().as_m31();
++            *row[14] = input_b_tag_limb_0_col14;
++            let input_b_tag_limb_1_col15 = blake_g_gate_input[7].high().as_m31();
++            *row[15] = input_b_tag_limb_1_col15;
++            let input_c_tag_limb_0_col16 = blake_g_gate_input[8].low().as_m31();
++            *row[16] = input_c_tag_limb_0_col16;
++            let input_c_tag_limb_1_col17 = blake_g_gate_input[8].high().as_m31();
++            *row[17] = input_c_tag_limb_1_col17;
++            let input_d_tag_limb_0_col18 = blake_g_gate_input[9].low().as_m31();
++            *row[18] = input_d_tag_limb_0_col18;
++            let input_d_tag_limb_1_col19 = blake_g_gate_input[9].high().as_m31();
++            *row[19] = input_d_tag_limb_1_col19;
++
++            // Triple Sum 32.
++
++            let triple_sum32_res_tmp_754f3_0 =
++                (((blake_g_gate_input[0]) + (blake_g_gate_input[1])) + (blake_g_gate_input[4]));
++            let triple_sum32_res_limb_0_col20 = triple_sum32_res_tmp_754f3_0.low().as_m31();
++            *row[20] = triple_sum32_res_limb_0_col20;
++            let triple_sum32_res_limb_1_col21 = triple_sum32_res_tmp_754f3_0.high().as_m31();
++            *row[21] = triple_sum32_res_limb_1_col21;
++            let triple_sum_32_output_tmp_754f3_3 = triple_sum32_res_tmp_754f3_0;
++
++            // Xor Rot 32 R 16.
++
++            // Split 16 Low Part Size 8.
++
++            let ms_8_bits_tmp_754f3_4 = ((triple_sum_32_output_tmp_754f3_3.low()) >> (UInt16_8));
++            let ms_8_bits_col22 = ms_8_bits_tmp_754f3_4.as_m31();
++            *row[22] = ms_8_bits_col22;
++            let split_16_low_part_size_8_output_tmp_754f3_5 = [
++                ((triple_sum32_res_limb_0_col20) - ((ms_8_bits_col22) * (M31_256))),
++                ms_8_bits_col22,
++            ];
++
++            // Split 16 Low Part Size 8.
++
++            let ms_8_bits_tmp_754f3_6 = ((triple_sum_32_output_tmp_754f3_3.high()) >> (UInt16_8));
++            let ms_8_bits_col23 = ms_8_bits_tmp_754f3_6.as_m31();
++            *row[23] = ms_8_bits_col23;
++            let split_16_low_part_size_8_output_tmp_754f3_7 = [
++                ((triple_sum32_res_limb_1_col21) - ((ms_8_bits_col23) * (M31_256))),
++                ms_8_bits_col23,
++            ];
++
++            // Split 16 Low Part Size 8.
++
++            let ms_8_bits_tmp_754f3_8 = ((blake_g_gate_input[3].low()) >> (UInt16_8));
++            let ms_8_bits_col24 = ms_8_bits_tmp_754f3_8.as_m31();
++            *row[24] = ms_8_bits_col24;
++            let split_16_low_part_size_8_output_tmp_754f3_9 =
++                [((input_d_limb_0_col6) - ((ms_8_bits_col24) * (M31_256))), ms_8_bits_col24];
++
++            // Split 16 Low Part Size 8.
++
++            let ms_8_bits_tmp_754f3_10 = ((blake_g_gate_input[3].high()) >> (UInt16_8));
++            let ms_8_bits_col25 = ms_8_bits_tmp_754f3_10.as_m31();
++            *row[25] = ms_8_bits_col25;
++            let split_16_low_part_size_8_output_tmp_754f3_11 =
++                [((input_d_limb_1_col7) - ((ms_8_bits_col25) * (M31_256))), ms_8_bits_col25];
++
++            // Bitwise Xor Num Bits 8.
++
++            let xor_tmp_754f3_12 =
++                ((PackedUInt16::from_m31(split_16_low_part_size_8_output_tmp_754f3_5[0]))
++                    ^ (PackedUInt16::from_m31(split_16_low_part_size_8_output_tmp_754f3_9[0])));
++            let xor_col26 = xor_tmp_754f3_12.as_m31();
++            *row[26] = xor_col26;
++            *lookup_data.verify_bitwise_xor_8_0 = XorLookup::new(
++                M31(112558620),
++                [
+                     split_16_low_part_size_8_output_tmp_754f3_5[0],
+                     split_16_low_part_size_8_output_tmp_754f3_9[0],
+                     xor_col26,
+-                ];
+-
+-                // Bitwise Xor Num Bits 8.
+-
+-                let xor_tmp_754f3_14 = ((PackedUInt16::from_m31(ms_8_bits_col22))
+-                    ^ (PackedUInt16::from_m31(ms_8_bits_col24)));
+-                let xor_col27 = xor_tmp_754f3_14.as_m31();
+-                *row[27] = xor_col27;
+-                *sub_component_inputs.verify_bitwise_xor_8[1] =
+-                    [ms_8_bits_col22, ms_8_bits_col24, xor_col27];
+-                *lookup_data.verify_bitwise_xor_8_1 =
+-                    [M31_112558620, ms_8_bits_col22, ms_8_bits_col24, xor_col27];
+-
+-                // Bitwise Xor Num Bits 8 B.
+-
+-                let xor_tmp_754f3_16 =
+-                    ((PackedUInt16::from_m31(split_16_low_part_size_8_output_tmp_754f3_7[0]))
+-                        ^ (PackedUInt16::from_m31(
+-                            split_16_low_part_size_8_output_tmp_754f3_11[0],
+-                        )));
+-                let xor_col28 = xor_tmp_754f3_16.as_m31();
+-                *row[28] = xor_col28;
+-                *sub_component_inputs.verify_bitwise_xor_8_b[0] = [
+-                    split_16_low_part_size_8_output_tmp_754f3_7[0],
+-                    split_16_low_part_size_8_output_tmp_754f3_11[0],
+-                    xor_col28,
+-                ];
+-                *lookup_data.verify_bitwise_xor_8_b_0 = [
+-                    M31_521092554,
++                ],
++            );
++
++            // Bitwise Xor Num Bits 8.
++
++            let xor_tmp_754f3_14 = ((PackedUInt16::from_m31(ms_8_bits_col22))
++                ^ (PackedUInt16::from_m31(ms_8_bits_col24)));
++            let xor_col27 = xor_tmp_754f3_14.as_m31();
++            *row[27] = xor_col27;
++            *lookup_data.verify_bitwise_xor_8_1 =
++                XorLookup::new(M31(112558620), [ms_8_bits_col22, ms_8_bits_col24, xor_col27]);
++
++            // Bitwise Xor Num Bits 8 B.
++
++            let xor_tmp_754f3_16 =
++                ((PackedUInt16::from_m31(split_16_low_part_size_8_output_tmp_754f3_7[0]))
++                    ^ (PackedUInt16::from_m31(split_16_low_part_size_8_output_tmp_754f3_11[0])));
++            let xor_col28 = xor_tmp_754f3_16.as_m31();
++            *row[28] = xor_col28;
++            *lookup_data.verify_bitwise_xor_8_b_0 = XorLookup::new(
++                M31(521092554),
++                [
+                     split_16_low_part_size_8_output_tmp_754f3_7[0],
+                     split_16_low_part_size_8_output_tmp_754f3_11[0],
+                     xor_col28,
+-                ];
+-
+-                // Bitwise Xor Num Bits 8 B.
+-
+-                let xor_tmp_754f3_18 = ((PackedUInt16::from_m31(ms_8_bits_col23))
+-                    ^ (PackedUInt16::from_m31(ms_8_bits_col25)));
+-                let xor_col29 = xor_tmp_754f3_18.as_m31();
+-                *row[29] = xor_col29;
+-                *sub_component_inputs.verify_bitwise_xor_8_b[1] =
+-                    [ms_8_bits_col23, ms_8_bits_col25, xor_col29];
+-                *lookup_data.verify_bitwise_xor_8_b_1 =
+-                    [M31_521092554, ms_8_bits_col23, ms_8_bits_col25, xor_col29];
+-
+-                let xor_rot_16_output_tmp_754f3_20 = PackedUInt32::from_limbs([
+-                    ((xor_col28) + ((xor_col29) * (M31_256))),
+-                    ((xor_col26) + ((xor_col27) * (M31_256))),
+-                ]);
+-                let xor_rot_32_r_16_output_tmp_754f3_21 = xor_rot_16_output_tmp_754f3_20;
+-
+-                // Triple Sum 32.
+-
+-                let triple_sum32_res_tmp_754f3_22 = (((blake_g_gate_input[2])
+-                    + (xor_rot_32_r_16_output_tmp_754f3_21))
+-                    + (UInt32_0));
+-                let triple_sum32_res_limb_0_col30 = triple_sum32_res_tmp_754f3_22.low().as_m31();
+-                *row[30] = triple_sum32_res_limb_0_col30;
+-                let triple_sum32_res_limb_1_col31 = triple_sum32_res_tmp_754f3_22.high().as_m31();
+-                *row[31] = triple_sum32_res_limb_1_col31;
+-                let triple_sum_32_output_tmp_754f3_25 = triple_sum32_res_tmp_754f3_22;
+-
+-                // Xor Rot 32 R 12.
+-
+-                // Split 16 Low Part Size 12.
+-
+-                let ms_4_bits_tmp_754f3_26 = ((blake_g_gate_input[1].low()) >> (UInt16_12));
+-                let ms_4_bits_col32 = ms_4_bits_tmp_754f3_26.as_m31();
+-                *row[32] = ms_4_bits_col32;
+-                let split_16_low_part_size_12_output_tmp_754f3_27 =
+-                    [((input_b_limb_0_col2) - ((ms_4_bits_col32) * (M31_4096))), ms_4_bits_col32];
+-
+-                // Split 16 Low Part Size 12.
+-
+-                let ms_4_bits_tmp_754f3_28 = ((blake_g_gate_input[1].high()) >> (UInt16_12));
+-                let ms_4_bits_col33 = ms_4_bits_tmp_754f3_28.as_m31();
+-                *row[33] = ms_4_bits_col33;
+-                let split_16_low_part_size_12_output_tmp_754f3_29 =
+-                    [((input_b_limb_1_col3) - ((ms_4_bits_col33) * (M31_4096))), ms_4_bits_col33];
+-
+-                // Split 16 Low Part Size 12.
+-
+-                let ms_4_bits_tmp_754f3_30 =
+-                    ((triple_sum_32_output_tmp_754f3_25.low()) >> (UInt16_12));
+-                let ms_4_bits_col34 = ms_4_bits_tmp_754f3_30.as_m31();
+-                *row[34] = ms_4_bits_col34;
+-                let split_16_low_part_size_12_output_tmp_754f3_31 = [
+-                    ((triple_sum32_res_limb_0_col30) - ((ms_4_bits_col34) * (M31_4096))),
+-                    ms_4_bits_col34,
+-                ];
+-
+-                // Split 16 Low Part Size 12.
+-
+-                let ms_4_bits_tmp_754f3_32 =
+-                    ((triple_sum_32_output_tmp_754f3_25.high()) >> (UInt16_12));
+-                let ms_4_bits_col35 = ms_4_bits_tmp_754f3_32.as_m31();
+-                *row[35] = ms_4_bits_col35;
+-                let split_16_low_part_size_12_output_tmp_754f3_33 = [
+-                    ((triple_sum32_res_limb_1_col31) - ((ms_4_bits_col35) * (M31_4096))),
+-                    ms_4_bits_col35,
+-                ];
+-
+-                // Bitwise Xor Num Bits 12.
+-
+-                let xor_tmp_754f3_34 =
+-                    ((PackedUInt16::from_m31(split_16_low_part_size_12_output_tmp_754f3_27[0]))
+-                        ^ (PackedUInt16::from_m31(
+-                            split_16_low_part_size_12_output_tmp_754f3_31[0],
+-                        )));
+-                let xor_col36 = xor_tmp_754f3_34.as_m31();
+-                *row[36] = xor_col36;
+-                *sub_component_inputs.verify_bitwise_xor_12[0] = [
+-                    split_16_low_part_size_12_output_tmp_754f3_27[0],
+-                    split_16_low_part_size_12_output_tmp_754f3_31[0],
+-                    xor_col36,
+-                ];
+-                *lookup_data.verify_bitwise_xor_12_0 = [
+-                    M31_648362599,
++                ],
++            );
++
++            // Bitwise Xor Num Bits 8 B.
++
++            let xor_tmp_754f3_18 = ((PackedUInt16::from_m31(ms_8_bits_col23))
++                ^ (PackedUInt16::from_m31(ms_8_bits_col25)));
++            let xor_col29 = xor_tmp_754f3_18.as_m31();
++            *row[29] = xor_col29;
++            *lookup_data.verify_bitwise_xor_8_b_1 =
++                XorLookup::new(M31(521092554), [ms_8_bits_col23, ms_8_bits_col25, xor_col29]);
++
++            let xor_rot_16_output_tmp_754f3_20 = PackedUInt32::from_limbs([
++                ((xor_col28) + ((xor_col29) * (M31_256))),
++                ((xor_col26) + ((xor_col27) * (M31_256))),
++            ]);
++            let xor_rot_32_r_16_output_tmp_754f3_21 = xor_rot_16_output_tmp_754f3_20;
++
++            // Triple Sum 32.
++
++            let triple_sum32_res_tmp_754f3_22 =
++                (((blake_g_gate_input[2]) + (xor_rot_32_r_16_output_tmp_754f3_21)) + (UInt32_0));
++            let triple_sum32_res_limb_0_col30 = triple_sum32_res_tmp_754f3_22.low().as_m31();
++            *row[30] = triple_sum32_res_limb_0_col30;
++            let triple_sum32_res_limb_1_col31 = triple_sum32_res_tmp_754f3_22.high().as_m31();
++            *row[31] = triple_sum32_res_limb_1_col31;
++            let triple_sum_32_output_tmp_754f3_25 = triple_sum32_res_tmp_754f3_22;
++
++            // Xor Rot 32 R 12.
++
++            // Split 16 Low Part Size 12.
++
++            let ms_4_bits_tmp_754f3_26 = ((blake_g_gate_input[1].low()) >> (UInt16_12));
++            let ms_4_bits_col32 = ms_4_bits_tmp_754f3_26.as_m31();
++            *row[32] = ms_4_bits_col32;
++            let split_16_low_part_size_12_output_tmp_754f3_27 =
++                [((input_b_limb_0_col2) - ((ms_4_bits_col32) * (M31_4096))), ms_4_bits_col32];
++
++            // Split 16 Low Part Size 12.
++
++            let ms_4_bits_tmp_754f3_28 = ((blake_g_gate_input[1].high()) >> (UInt16_12));
++            let ms_4_bits_col33 = ms_4_bits_tmp_754f3_28.as_m31();
++            *row[33] = ms_4_bits_col33;
++            let split_16_low_part_size_12_output_tmp_754f3_29 =
++                [((input_b_limb_1_col3) - ((ms_4_bits_col33) * (M31_4096))), ms_4_bits_col33];
++
++            // Split 16 Low Part Size 12.
++
++            let ms_4_bits_tmp_754f3_30 = ((triple_sum_32_output_tmp_754f3_25.low()) >> (UInt16_12));
++            let ms_4_bits_col34 = ms_4_bits_tmp_754f3_30.as_m31();
++            *row[34] = ms_4_bits_col34;
++            let split_16_low_part_size_12_output_tmp_754f3_31 = [
++                ((triple_sum32_res_limb_0_col30) - ((ms_4_bits_col34) * (M31_4096))),
++                ms_4_bits_col34,
++            ];
++
++            // Split 16 Low Part Size 12.
++
++            let ms_4_bits_tmp_754f3_32 =
++                ((triple_sum_32_output_tmp_754f3_25.high()) >> (UInt16_12));
++            let ms_4_bits_col35 = ms_4_bits_tmp_754f3_32.as_m31();
++            *row[35] = ms_4_bits_col35;
++            let split_16_low_part_size_12_output_tmp_754f3_33 = [
++                ((triple_sum32_res_limb_1_col31) - ((ms_4_bits_col35) * (M31_4096))),
++                ms_4_bits_col35,
++            ];
++
++            // Bitwise Xor Num Bits 12.
++
++            let xor_tmp_754f3_34 =
++                ((PackedUInt16::from_m31(split_16_low_part_size_12_output_tmp_754f3_27[0]))
++                    ^ (PackedUInt16::from_m31(split_16_low_part_size_12_output_tmp_754f3_31[0])));
++            let xor_col36 = xor_tmp_754f3_34.as_m31();
++            *row[36] = xor_col36;
++            *lookup_data.verify_bitwise_xor_12_0 = XorLookup::new(
++                M31(648362599),
++                [
+                     split_16_low_part_size_12_output_tmp_754f3_27[0],
+                     split_16_low_part_size_12_output_tmp_754f3_31[0],
+                     xor_col36,
+-                ];
+-
+-                // Bitwise Xor Num Bits 4.
+-
+-                let xor_tmp_754f3_36 = ((PackedUInt16::from_m31(ms_4_bits_col32))
+-                    ^ (PackedUInt16::from_m31(ms_4_bits_col34)));
+-                let xor_col37 = xor_tmp_754f3_36.as_m31();
+-                *row[37] = xor_col37;
+-                *sub_component_inputs.verify_bitwise_xor_4[0] =
+-                    [ms_4_bits_col32, ms_4_bits_col34, xor_col37];
+-                *lookup_data.verify_bitwise_xor_4_0 =
+-                    [M31_45448144, ms_4_bits_col32, ms_4_bits_col34, xor_col37];
+-
+-                // Bitwise Xor Num Bits 12.
+-
+-                let xor_tmp_754f3_38 =
+-                    ((PackedUInt16::from_m31(split_16_low_part_size_12_output_tmp_754f3_29[0]))
+-                        ^ (PackedUInt16::from_m31(
+-                            split_16_low_part_size_12_output_tmp_754f3_33[0],
+-                        )));
+-                let xor_col38 = xor_tmp_754f3_38.as_m31();
+-                *row[38] = xor_col38;
+-                *sub_component_inputs.verify_bitwise_xor_12[1] = [
+-                    split_16_low_part_size_12_output_tmp_754f3_29[0],
+-                    split_16_low_part_size_12_output_tmp_754f3_33[0],
+-                    xor_col38,
+-                ];
+-                *lookup_data.verify_bitwise_xor_12_1 = [
+-                    M31_648362599,
++                ],
++            );
++
++            // Bitwise Xor Num Bits 4.
++
++            let xor_tmp_754f3_36 = ((PackedUInt16::from_m31(ms_4_bits_col32))
++                ^ (PackedUInt16::from_m31(ms_4_bits_col34)));
++            let xor_col37 = xor_tmp_754f3_36.as_m31();
++            *row[37] = xor_col37;
++            *lookup_data.verify_bitwise_xor_4_0 =
++                XorLookup::new(M31(45448144), [ms_4_bits_col32, ms_4_bits_col34, xor_col37]);
++
++            // Bitwise Xor Num Bits 12.
++
++            let xor_tmp_754f3_38 =
++                ((PackedUInt16::from_m31(split_16_low_part_size_12_output_tmp_754f3_29[0]))
++                    ^ (PackedUInt16::from_m31(split_16_low_part_size_12_output_tmp_754f3_33[0])));
++            let xor_col38 = xor_tmp_754f3_38.as_m31();
++            *row[38] = xor_col38;
++            *lookup_data.verify_bitwise_xor_12_1 = XorLookup::new(
++                M31(648362599),
++                [
+                     split_16_low_part_size_12_output_tmp_754f3_29[0],
+                     split_16_low_part_size_12_output_tmp_754f3_33[0],
+                     xor_col38,
+-                ];
+-
+-                // Bitwise Xor Num Bits 4.
+-
+-                let xor_tmp_754f3_40 = ((PackedUInt16::from_m31(ms_4_bits_col33))
+-                    ^ (PackedUInt16::from_m31(ms_4_bits_col35)));
+-                let xor_col39 = xor_tmp_754f3_40.as_m31();
+-                *row[39] = xor_col39;
+-                *sub_component_inputs.verify_bitwise_xor_4[1] =
+-                    [ms_4_bits_col33, ms_4_bits_col35, xor_col39];
+-                *lookup_data.verify_bitwise_xor_4_1 =
+-                    [M31_45448144, ms_4_bits_col33, ms_4_bits_col35, xor_col39];
+-
+-                let xor_rot_12_output_tmp_754f3_42 = PackedUInt32::from_limbs([
+-                    ((xor_col37) + ((xor_col38) * (M31_16))),
+-                    ((xor_col39) + ((xor_col36) * (M31_16))),
+-                ]);
+-                let xor_rot_32_r_12_output_tmp_754f3_43 = xor_rot_12_output_tmp_754f3_42;
+-
+-                // Verify Xor Rot 32 R 8.
+-
+-                // Split 16 Low Part Size 8.
+-
+-                let ms_8_bits_tmp_754f3_46 = ((blake_g_gate_input[6].low()) >> (UInt16_8));
+-                let ms_8_bits_col40 = ms_8_bits_tmp_754f3_46.as_m31();
+-                *row[40] = ms_8_bits_col40;
+-                let split_16_low_part_size_8_output_tmp_754f3_47 = [
+-                    ((input_a_tag_limb_0_col12) - ((ms_8_bits_col40) * (M31_256))),
+-                    ms_8_bits_col40,
+-                ];
+-
+-                // Split 16 Low Part Size 8.
+-
+-                let ms_8_bits_tmp_754f3_48 = ((blake_g_gate_input[6].high()) >> (UInt16_8));
+-                let ms_8_bits_col41 = ms_8_bits_tmp_754f3_48.as_m31();
+-                *row[41] = ms_8_bits_col41;
+-                let split_16_low_part_size_8_output_tmp_754f3_49 = [
+-                    ((input_a_tag_limb_1_col13) - ((ms_8_bits_col41) * (M31_256))),
+-                    ms_8_bits_col41,
+-                ];
+-
+-                // Split 16 Low Part Size 8.
+-
+-                let ms_8_bits_tmp_754f3_50 =
+-                    ((xor_rot_32_r_16_output_tmp_754f3_21.low()) >> (UInt16_8));
+-                let ms_8_bits_col42 = ms_8_bits_tmp_754f3_50.as_m31();
+-                *row[42] = ms_8_bits_col42;
+-                let split_16_low_part_size_8_output_tmp_754f3_51 = [
+-                    ((xor_rot_16_output_tmp_754f3_20.low().as_m31())
+-                        - ((ms_8_bits_col42) * (M31_256))),
+-                    ms_8_bits_col42,
+-                ];
+-
+-                // Split 16 Low Part Size 8.
+-
+-                let ms_8_bits_tmp_754f3_52 =
+-                    ((xor_rot_32_r_16_output_tmp_754f3_21.high()) >> (UInt16_8));
+-                let ms_8_bits_col43 = ms_8_bits_tmp_754f3_52.as_m31();
+-                *row[43] = ms_8_bits_col43;
+-                let split_16_low_part_size_8_output_tmp_754f3_53 = [
+-                    ((xor_rot_16_output_tmp_754f3_20.high().as_m31())
+-                        - ((ms_8_bits_col43) * (M31_256))),
+-                    ms_8_bits_col43,
+-                ];
+-
+-                // Split 16 Low Part Size 8.
+-
+-                let ms_8_bits_tmp_754f3_54 = ((blake_g_gate_input[9].low()) >> (UInt16_8));
+-                let ms_8_bits_col44 = ms_8_bits_tmp_754f3_54.as_m31();
+-                *row[44] = ms_8_bits_col44;
+-                let split_16_low_part_size_8_output_tmp_754f3_55 = [
+-                    ((input_d_tag_limb_0_col18) - ((ms_8_bits_col44) * (M31_256))),
+-                    ms_8_bits_col44,
+-                ];
+-
+-                // Split 16 Low Part Size 8.
+-
+-                let ms_8_bits_tmp_754f3_56 = ((blake_g_gate_input[9].high()) >> (UInt16_8));
+-                let ms_8_bits_col45 = ms_8_bits_tmp_754f3_56.as_m31();
+-                *row[45] = ms_8_bits_col45;
+-                let split_16_low_part_size_8_output_tmp_754f3_57 = [
+-                    ((input_d_tag_limb_1_col19) - ((ms_8_bits_col45) * (M31_256))),
+-                    ms_8_bits_col45,
+-                ];
+-
+-                *sub_component_inputs.verify_bitwise_xor_8[2] = [
+-                    ms_8_bits_col40,
+-                    ms_8_bits_col42,
+-                    split_16_low_part_size_8_output_tmp_754f3_55[0],
+-                ];
+-                *lookup_data.verify_bitwise_xor_8_2 = [
+-                    M31_112558620,
+-                    ms_8_bits_col40,
+-                    ms_8_bits_col42,
+-                    split_16_low_part_size_8_output_tmp_754f3_55[0],
+-                ];
+-                *sub_component_inputs.verify_bitwise_xor_8[3] = [
++                ],
++            );
++
++            // Bitwise Xor Num Bits 4.
++
++            let xor_tmp_754f3_40 = ((PackedUInt16::from_m31(ms_4_bits_col33))
++                ^ (PackedUInt16::from_m31(ms_4_bits_col35)));
++            let xor_col39 = xor_tmp_754f3_40.as_m31();
++            *row[39] = xor_col39;
++            *lookup_data.verify_bitwise_xor_4_1 =
++                XorLookup::new(M31(45448144), [ms_4_bits_col33, ms_4_bits_col35, xor_col39]);
++
++            let xor_rot_12_output_tmp_754f3_42 = PackedUInt32::from_limbs([
++                ((xor_col37) + ((xor_col38) * (M31_16))),
++                ((xor_col39) + ((xor_col36) * (M31_16))),
++            ]);
++            let xor_rot_32_r_12_output_tmp_754f3_43 = xor_rot_12_output_tmp_754f3_42;
++
++            // Verify Xor Rot 32 R 8.
++
++            // Split 16 Low Part Size 8.
++
++            let ms_8_bits_tmp_754f3_46 = ((blake_g_gate_input[6].low()) >> (UInt16_8));
++            let ms_8_bits_col40 = ms_8_bits_tmp_754f3_46.as_m31();
++            *row[40] = ms_8_bits_col40;
++            let split_16_low_part_size_8_output_tmp_754f3_47 =
++                [((input_a_tag_limb_0_col12) - ((ms_8_bits_col40) * (M31_256))), ms_8_bits_col40];
++
++            // Split 16 Low Part Size 8.
++
++            let ms_8_bits_tmp_754f3_48 = ((blake_g_gate_input[6].high()) >> (UInt16_8));
++            let ms_8_bits_col41 = ms_8_bits_tmp_754f3_48.as_m31();
++            *row[41] = ms_8_bits_col41;
++            let split_16_low_part_size_8_output_tmp_754f3_49 =
++                [((input_a_tag_limb_1_col13) - ((ms_8_bits_col41) * (M31_256))), ms_8_bits_col41];
++
++            // Split 16 Low Part Size 8.
++
++            let ms_8_bits_tmp_754f3_50 =
++                ((xor_rot_32_r_16_output_tmp_754f3_21.low()) >> (UInt16_8));
++            let ms_8_bits_col42 = ms_8_bits_tmp_754f3_50.as_m31();
++            *row[42] = ms_8_bits_col42;
++            let split_16_low_part_size_8_output_tmp_754f3_51 = [
++                ((xor_rot_16_output_tmp_754f3_20.low().as_m31()) - ((ms_8_bits_col42) * (M31_256))),
++                ms_8_bits_col42,
++            ];
++
++            // Split 16 Low Part Size 8.
++
++            let ms_8_bits_tmp_754f3_52 =
++                ((xor_rot_32_r_16_output_tmp_754f3_21.high()) >> (UInt16_8));
++            let ms_8_bits_col43 = ms_8_bits_tmp_754f3_52.as_m31();
++            *row[43] = ms_8_bits_col43;
++            let split_16_low_part_size_8_output_tmp_754f3_53 = [
++                ((xor_rot_16_output_tmp_754f3_20.high().as_m31())
++                    - ((ms_8_bits_col43) * (M31_256))),
++                ms_8_bits_col43,
++            ];
++
++            // Split 16 Low Part Size 8.
++
++            let ms_8_bits_tmp_754f3_54 = ((blake_g_gate_input[9].low()) >> (UInt16_8));
++            let ms_8_bits_col44 = ms_8_bits_tmp_754f3_54.as_m31();
++            *row[44] = ms_8_bits_col44;
++            let split_16_low_part_size_8_output_tmp_754f3_55 =
++                [((input_d_tag_limb_0_col18) - ((ms_8_bits_col44) * (M31_256))), ms_8_bits_col44];
++
++            // Split 16 Low Part Size 8.
++
++            let ms_8_bits_tmp_754f3_56 = ((blake_g_gate_input[9].high()) >> (UInt16_8));
++            let ms_8_bits_col45 = ms_8_bits_tmp_754f3_56.as_m31();
++            *row[45] = ms_8_bits_col45;
++            let split_16_low_part_size_8_output_tmp_754f3_57 =
++                [((input_d_tag_limb_1_col19) - ((ms_8_bits_col45) * (M31_256))), ms_8_bits_col45];
++
++            *lookup_data.verify_bitwise_xor_8_2 = XorLookup::new(
++                M31(112558620),
++                [ms_8_bits_col40, ms_8_bits_col42, split_16_low_part_size_8_output_tmp_754f3_55[0]],
++            );
++            *lookup_data.verify_bitwise_xor_8_3 = XorLookup::new(
++                M31(112558620),
++                [
+                     split_16_low_part_size_8_output_tmp_754f3_49[0],
+                     split_16_low_part_size_8_output_tmp_754f3_53[0],
+                     ms_8_bits_col44,
+-                ];
+-                *lookup_data.verify_bitwise_xor_8_3 = [
+-                    M31_112558620,
+-                    split_16_low_part_size_8_output_tmp_754f3_49[0],
+-                    split_16_low_part_size_8_output_tmp_754f3_53[0],
+-                    ms_8_bits_col44,
+-                ];
+-                *sub_component_inputs.verify_bitwise_xor_8[4] = [
+-                    ms_8_bits_col41,
+-                    ms_8_bits_col43,
+-                    split_16_low_part_size_8_output_tmp_754f3_57[0],
+-                ];
+-                *lookup_data.verify_bitwise_xor_8_4 = [
+-                    M31_112558620,
+-                    ms_8_bits_col41,
+-                    ms_8_bits_col43,
+-                    split_16_low_part_size_8_output_tmp_754f3_57[0],
+-                ];
+-                *sub_component_inputs.verify_bitwise_xor_8[5] = [
+-                    split_16_low_part_size_8_output_tmp_754f3_47[0],
+-                    split_16_low_part_size_8_output_tmp_754f3_51[0],
+-                    ms_8_bits_col45,
+-                ];
+-                *lookup_data.verify_bitwise_xor_8_5 = [
+-                    M31_112558620,
++                ],
++            );
++            *lookup_data.verify_bitwise_xor_8_4 = XorLookup::new(
++                M31(112558620),
++                [ms_8_bits_col41, ms_8_bits_col43, split_16_low_part_size_8_output_tmp_754f3_57[0]],
++            );
++            *lookup_data.verify_bitwise_xor_8_5 = XorLookup::new(
++                M31(112558620),
++                [
+                     split_16_low_part_size_8_output_tmp_754f3_47[0],
+                     split_16_low_part_size_8_output_tmp_754f3_51[0],
+                     ms_8_bits_col45,
+-                ];
+-
+-                // Verify Xor Rot 32 R 7.
+-
+-                // Split 16 Low Part Size 7.
+-
+-                let ms_9_bits_tmp_754f3_60 =
+-                    ((xor_rot_32_r_12_output_tmp_754f3_43.low()) >> (UInt16_7));
+-                let ms_9_bits_col46 = ms_9_bits_tmp_754f3_60.as_m31();
+-                *row[46] = ms_9_bits_col46;
+-                let split_16_low_part_size_7_output_tmp_754f3_61 = [
+-                    ((xor_rot_12_output_tmp_754f3_42.low().as_m31())
+-                        - ((ms_9_bits_col46) * (M31_128))),
+-                    ms_9_bits_col46,
+-                ];
+-
+-                // Split 16 Low Part Size 7.
+-
+-                let ms_9_bits_tmp_754f3_62 =
+-                    ((xor_rot_32_r_12_output_tmp_754f3_43.high()) >> (UInt16_7));
+-                let ms_9_bits_col47 = ms_9_bits_tmp_754f3_62.as_m31();
+-                *row[47] = ms_9_bits_col47;
+-                let split_16_low_part_size_7_output_tmp_754f3_63 = [
+-                    ((xor_rot_12_output_tmp_754f3_42.high().as_m31())
+-                        - ((ms_9_bits_col47) * (M31_128))),
+-                    ms_9_bits_col47,
+-                ];
+-
+-                // Split 16 Low Part Size 7.
+-
+-                let ms_9_bits_tmp_754f3_64 = ((blake_g_gate_input[8].low()) >> (UInt16_7));
+-                let ms_9_bits_col48 = ms_9_bits_tmp_754f3_64.as_m31();
+-                *row[48] = ms_9_bits_col48;
+-                let split_16_low_part_size_7_output_tmp_754f3_65 = [
+-                    ((input_c_tag_limb_0_col16) - ((ms_9_bits_col48) * (M31_128))),
+-                    ms_9_bits_col48,
+-                ];
+-
+-                // Split 16 Low Part Size 7.
+-
+-                let ms_9_bits_tmp_754f3_66 = ((blake_g_gate_input[8].high()) >> (UInt16_7));
+-                let ms_9_bits_col49 = ms_9_bits_tmp_754f3_66.as_m31();
+-                *row[49] = ms_9_bits_col49;
+-                let split_16_low_part_size_7_output_tmp_754f3_67 = [
+-                    ((input_c_tag_limb_1_col17) - ((ms_9_bits_col49) * (M31_128))),
+-                    ms_9_bits_col49,
+-                ];
+-
+-                // Split 16 Low Part Size 9.
+-
+-                let ms_7_bits_tmp_754f3_68 = ((blake_g_gate_input[7].low()) >> (UInt16_9));
+-                let ms_7_bits_col50 = ms_7_bits_tmp_754f3_68.as_m31();
+-                *row[50] = ms_7_bits_col50;
+-                let split_16_low_part_size_9_output_tmp_754f3_69 = [
+-                    ((input_b_tag_limb_0_col14) - ((ms_7_bits_col50) * (M31_512))),
+-                    ms_7_bits_col50,
+-                ];
+-
+-                // Split 16 Low Part Size 9.
+-
+-                let ms_7_bits_tmp_754f3_70 = ((blake_g_gate_input[7].high()) >> (UInt16_9));
+-                let ms_7_bits_col51 = ms_7_bits_tmp_754f3_70.as_m31();
+-                *row[51] = ms_7_bits_col51;
+-                let split_16_low_part_size_9_output_tmp_754f3_71 = [
+-                    ((input_b_tag_limb_1_col15) - ((ms_7_bits_col51) * (M31_512))),
+-                    ms_7_bits_col51,
+-                ];
+-
+-                *sub_component_inputs.verify_bitwise_xor_9[0] = [
+-                    ms_9_bits_col46,
+-                    ms_9_bits_col48,
+-                    split_16_low_part_size_9_output_tmp_754f3_69[0],
+-                ];
+-                *lookup_data.verify_bitwise_xor_9_0 = [
+-                    M31_95781001,
+-                    ms_9_bits_col46,
+-                    ms_9_bits_col48,
+-                    split_16_low_part_size_9_output_tmp_754f3_69[0],
+-                ];
+-                *sub_component_inputs.verify_bitwise_xor_7[0] = [
+-                    split_16_low_part_size_7_output_tmp_754f3_63[0],
+-                    split_16_low_part_size_7_output_tmp_754f3_67[0],
+-                    ms_7_bits_col50,
+-                ];
+-                *lookup_data.verify_bitwise_xor_7_0 = [
+-                    M31_62225763,
++                ],
++            );
++
++            // Verify Xor Rot 32 R 7.
++
++            // Split 16 Low Part Size 7.
++
++            let ms_9_bits_tmp_754f3_60 =
++                ((xor_rot_32_r_12_output_tmp_754f3_43.low()) >> (UInt16_7));
++            let ms_9_bits_col46 = ms_9_bits_tmp_754f3_60.as_m31();
++            *row[46] = ms_9_bits_col46;
++            let split_16_low_part_size_7_output_tmp_754f3_61 = [
++                ((xor_rot_12_output_tmp_754f3_42.low().as_m31()) - ((ms_9_bits_col46) * (M31_128))),
++                ms_9_bits_col46,
++            ];
++
++            // Split 16 Low Part Size 7.
++
++            let ms_9_bits_tmp_754f3_62 =
++                ((xor_rot_32_r_12_output_tmp_754f3_43.high()) >> (UInt16_7));
++            let ms_9_bits_col47 = ms_9_bits_tmp_754f3_62.as_m31();
++            *row[47] = ms_9_bits_col47;
++            let split_16_low_part_size_7_output_tmp_754f3_63 = [
++                ((xor_rot_12_output_tmp_754f3_42.high().as_m31())
++                    - ((ms_9_bits_col47) * (M31_128))),
++                ms_9_bits_col47,
++            ];
++
++            // Split 16 Low Part Size 7.
++
++            let ms_9_bits_tmp_754f3_64 = ((blake_g_gate_input[8].low()) >> (UInt16_7));
++            let ms_9_bits_col48 = ms_9_bits_tmp_754f3_64.as_m31();
++            *row[48] = ms_9_bits_col48;
++            let split_16_low_part_size_7_output_tmp_754f3_65 =
++                [((input_c_tag_limb_0_col16) - ((ms_9_bits_col48) * (M31_128))), ms_9_bits_col48];
++
++            // Split 16 Low Part Size 7.
++
++            let ms_9_bits_tmp_754f3_66 = ((blake_g_gate_input[8].high()) >> (UInt16_7));
++            let ms_9_bits_col49 = ms_9_bits_tmp_754f3_66.as_m31();
++            *row[49] = ms_9_bits_col49;
++            let split_16_low_part_size_7_output_tmp_754f3_67 =
++                [((input_c_tag_limb_1_col17) - ((ms_9_bits_col49) * (M31_128))), ms_9_bits_col49];
++
++            // Split 16 Low Part Size 9.
++
++            let ms_7_bits_tmp_754f3_68 = ((blake_g_gate_input[7].low()) >> (UInt16_9));
++            let ms_7_bits_col50 = ms_7_bits_tmp_754f3_68.as_m31();
++            *row[50] = ms_7_bits_col50;
++            let split_16_low_part_size_9_output_tmp_754f3_69 =
++                [((input_b_tag_limb_0_col14) - ((ms_7_bits_col50) * (M31_512))), ms_7_bits_col50];
++
++            // Split 16 Low Part Size 9.
++
++            let ms_7_bits_tmp_754f3_70 = ((blake_g_gate_input[7].high()) >> (UInt16_9));
++            let ms_7_bits_col51 = ms_7_bits_tmp_754f3_70.as_m31();
++            *row[51] = ms_7_bits_col51;
++            let split_16_low_part_size_9_output_tmp_754f3_71 =
++                [((input_b_tag_limb_1_col15) - ((ms_7_bits_col51) * (M31_512))), ms_7_bits_col51];
++
++            *lookup_data.verify_bitwise_xor_9_0 = XorLookup::new(
++                M31(95781001),
++                [ms_9_bits_col46, ms_9_bits_col48, split_16_low_part_size_9_output_tmp_754f3_69[0]],
++            );
++            *lookup_data.verify_bitwise_xor_7_0 = XorLookup::new(
++                M31(62225763),
++                [
+                     split_16_low_part_size_7_output_tmp_754f3_63[0],
+                     split_16_low_part_size_7_output_tmp_754f3_67[0],
+                     ms_7_bits_col50,
+-                ];
+-                *sub_component_inputs.verify_bitwise_xor_9[1] = [
+-                    ms_9_bits_col47,
+-                    ms_9_bits_col49,
+-                    split_16_low_part_size_9_output_tmp_754f3_71[0],
+-                ];
+-                *lookup_data.verify_bitwise_xor_9_1 = [
+-                    M31_95781001,
+-                    ms_9_bits_col47,
+-                    ms_9_bits_col49,
+-                    split_16_low_part_size_9_output_tmp_754f3_71[0],
+-                ];
+-                *sub_component_inputs.verify_bitwise_xor_7[1] = [
+-                    split_16_low_part_size_7_output_tmp_754f3_61[0],
+-                    split_16_low_part_size_7_output_tmp_754f3_65[0],
+-                    ms_7_bits_col51,
+-                ];
+-                *lookup_data.verify_bitwise_xor_7_1 = [
+-                    M31_62225763,
++                ],
++            );
++            *lookup_data.verify_bitwise_xor_9_1 = XorLookup::new(
++                M31(95781001),
++                [ms_9_bits_col47, ms_9_bits_col49, split_16_low_part_size_9_output_tmp_754f3_71[0]],
++            );
++            *lookup_data.verify_bitwise_xor_7_1 = XorLookup::new(
++                M31(62225763),
++                [
+                     split_16_low_part_size_7_output_tmp_754f3_61[0],
+                     split_16_low_part_size_7_output_tmp_754f3_65[0],
+                     ms_7_bits_col51,
+-                ];
+-
+-                *lookup_data.gate_0 = [
+-                    M31_378353459,
+-                    blake_g_gate_input_addr_a,
+-                    input_a_limb_0_col0,
+-                    input_a_limb_1_col1,
+-                ];
+-                *lookup_data.gate_1 = [
+-                    M31_378353459,
+-                    blake_g_gate_input_addr_b,
+-                    input_b_limb_0_col2,
+-                    input_b_limb_1_col3,
+-                ];
+-                *lookup_data.gate_2 = [
+-                    M31_378353459,
+-                    blake_g_gate_input_addr_c,
+-                    input_c_limb_0_col4,
+-                    input_c_limb_1_col5,
+-                ];
+-                *lookup_data.gate_3 = [
+-                    M31_378353459,
+-                    blake_g_gate_input_addr_d,
+-                    input_d_limb_0_col6,
+-                    input_d_limb_1_col7,
+-                ];
+-                *lookup_data.gate_4 = [
+-                    M31_378353459,
+-                    blake_g_gate_input_addr_f0,
+-                    input_f0_limb_0_col8,
+-                    input_f0_limb_1_col9,
+-                ];
+-                *lookup_data.gate_5 = [
+-                    M31_378353459,
+-                    blake_g_gate_input_addr_f1,
+-                    input_f1_limb_0_col10,
+-                    input_f1_limb_1_col11,
+-                ];
+-                *lookup_data.gate_6 = [
+-                    M31_378353459,
+-                    blake_g_gate_output_addr_a,
+-                    input_a_tag_limb_0_col12,
+-                    input_a_tag_limb_1_col13,
+-                ];
+-                *lookup_data.gate_7 = [
+-                    M31_378353459,
+-                    blake_g_gate_output_addr_b,
+-                    input_b_tag_limb_0_col14,
+-                    input_b_tag_limb_1_col15,
+-                ];
+-                *lookup_data.gate_8 = [
+-                    M31_378353459,
+-                    blake_g_gate_output_addr_c,
+-                    input_c_tag_limb_0_col16,
+-                    input_c_tag_limb_1_col17,
+-                ];
+-                *lookup_data.gate_9 = [
+-                    M31_378353459,
+-                    blake_g_gate_output_addr_d,
+-                    input_d_tag_limb_0_col18,
+-                    input_d_tag_limb_1_col19,
+-                ];
+-                *lookup_data.mults_0 = blake_g_gate_multiplicity;
+-            },
+-        );
+-
+-    (trace, lookup_data, sub_component_inputs)
++                ],
++            );
++
++            *lookup_data.gate_0 = [
++                M31_378353459,
++                blake_g_gate_input_addr_a,
++                input_a_limb_0_col0,
++                input_a_limb_1_col1,
++            ];
++            *lookup_data.gate_1 = [
++                M31_378353459,
++                blake_g_gate_input_addr_b,
++                input_b_limb_0_col2,
++                input_b_limb_1_col3,
++            ];
++            *lookup_data.gate_2 = [
++                M31_378353459,
++                blake_g_gate_input_addr_c,
++                input_c_limb_0_col4,
++                input_c_limb_1_col5,
++            ];
++            *lookup_data.gate_3 = [
++                M31_378353459,
++                blake_g_gate_input_addr_d,
++                input_d_limb_0_col6,
++                input_d_limb_1_col7,
++            ];
++            *lookup_data.gate_4 = [
++                M31_378353459,
++                blake_g_gate_input_addr_f0,
++                input_f0_limb_0_col8,
++                input_f0_limb_1_col9,
++            ];
++            *lookup_data.gate_5 = [
++                M31_378353459,
++                blake_g_gate_input_addr_f1,
++                input_f1_limb_0_col10,
++                input_f1_limb_1_col11,
++            ];
++            *lookup_data.gate_6 = [
++                M31_378353459,
++                blake_g_gate_output_addr_a,
++                input_a_tag_limb_0_col12,
++                input_a_tag_limb_1_col13,
++            ];
++            *lookup_data.gate_7 = [
++                M31_378353459,
++                blake_g_gate_output_addr_b,
++                input_b_tag_limb_0_col14,
++                input_b_tag_limb_1_col15,
++            ];
++            *lookup_data.gate_8 = [
++                M31_378353459,
++                blake_g_gate_output_addr_c,
++                input_c_tag_limb_0_col16,
++                input_c_tag_limb_1_col17,
++            ];
++            *lookup_data.gate_9 = [
++                M31_378353459,
++                blake_g_gate_output_addr_d,
++                input_d_tag_limb_0_col18,
++                input_d_tag_limb_1_col19,
++            ];
++            *lookup_data.mults_0 = blake_g_gate_multiplicity;
++        });
++
++    (trace, lookup_data)
+ }
+
+ #[derive(Uninitialized, IterMut, ParIterMut)]
+@@ -854,22 +754,22 @@ struct LookupData {
+     gate_7: Vec<[PackedM31; 4]>,
+     gate_8: Vec<[PackedM31; 4]>,
+     gate_9: Vec<[PackedM31; 4]>,
+-    verify_bitwise_xor_12_0: Vec<[PackedM31; 4]>,
+-    verify_bitwise_xor_12_1: Vec<[PackedM31; 4]>,
+-    verify_bitwise_xor_4_0: Vec<[PackedM31; 4]>,
+-    verify_bitwise_xor_4_1: Vec<[PackedM31; 4]>,
+-    verify_bitwise_xor_7_0: Vec<[PackedM31; 4]>,
+-    verify_bitwise_xor_7_1: Vec<[PackedM31; 4]>,
+-    verify_bitwise_xor_8_0: Vec<[PackedM31; 4]>,
+-    verify_bitwise_xor_8_1: Vec<[PackedM31; 4]>,
+-    verify_bitwise_xor_8_2: Vec<[PackedM31; 4]>,
+-    verify_bitwise_xor_8_3: Vec<[PackedM31; 4]>,
+-    verify_bitwise_xor_8_4: Vec<[PackedM31; 4]>,
+-    verify_bitwise_xor_8_5: Vec<[PackedM31; 4]>,
+-    verify_bitwise_xor_8_b_0: Vec<[PackedM31; 4]>,
+-    verify_bitwise_xor_8_b_1: Vec<[PackedM31; 4]>,
+-    verify_bitwise_xor_9_0: Vec<[PackedM31; 4]>,
+-    verify_bitwise_xor_9_1: Vec<[PackedM31; 4]>,
++    verify_bitwise_xor_12_0: Vec<XorLookup>,
++    verify_bitwise_xor_12_1: Vec<XorLookup>,
++    verify_bitwise_xor_4_0: Vec<XorLookup>,
++    verify_bitwise_xor_4_1: Vec<XorLookup>,
++    verify_bitwise_xor_7_0: Vec<XorLookup>,
++    verify_bitwise_xor_7_1: Vec<XorLookup>,
++    verify_bitwise_xor_8_0: Vec<XorLookup>,
++    verify_bitwise_xor_8_1: Vec<XorLookup>,
++    verify_bitwise_xor_8_2: Vec<XorLookup>,
++    verify_bitwise_xor_8_3: Vec<XorLookup>,
++    verify_bitwise_xor_8_4: Vec<XorLookup>,
++    verify_bitwise_xor_8_5: Vec<XorLookup>,
++    verify_bitwise_xor_8_b_0: Vec<XorLookup>,
++    verify_bitwise_xor_8_b_1: Vec<XorLookup>,
++    verify_bitwise_xor_9_0: Vec<XorLookup>,
++    verify_bitwise_xor_9_1: Vec<XorLookup>,
+     mults_0: Vec<PackedM31>,
+ }
+
+@@ -893,8 +793,8 @@ impl InteractionClaimGenerator {
+         )
+             .into_par_iter()
+             .for_each(|(writer, values0, values1)| {
+-                let denom0: PackedQM31 = common_lookup_elements.combine(values0);
+-                let denom1: PackedQM31 = common_lookup_elements.combine(values1);
++                let denom0: PackedQM31 = common_lookup_elements.combine(&values0.expand());
++                let denom1: PackedQM31 = common_lookup_elements.combine(&values1.expand());
+                 writer.write_frac(denom0 + denom1, denom0 * denom1);
+             });
+         col_gen.finalize_col();
+@@ -907,8 +807,8 @@ impl InteractionClaimGenerator {
+         )
+             .into_par_iter()
+             .for_each(|(writer, values0, values1)| {
+-                let denom0: PackedQM31 = common_lookup_elements.combine(values0);
+-                let denom1: PackedQM31 = common_lookup_elements.combine(values1);
++                let denom0: PackedQM31 = common_lookup_elements.combine(&values0.expand());
++                let denom1: PackedQM31 = common_lookup_elements.combine(&values1.expand());
+                 writer.write_frac(denom0 + denom1, denom0 * denom1);
+             });
+         col_gen.finalize_col();
+@@ -921,8 +821,8 @@ impl InteractionClaimGenerator {
+         )
+             .into_par_iter()
+             .for_each(|(writer, values0, values1)| {
+-                let denom0: PackedQM31 = common_lookup_elements.combine(values0);
+-                let denom1: PackedQM31 = common_lookup_elements.combine(values1);
++                let denom0: PackedQM31 = common_lookup_elements.combine(&values0.expand());
++                let denom1: PackedQM31 = common_lookup_elements.combine(&values1.expand());
+                 writer.write_frac(denom0 + denom1, denom0 * denom1);
+             });
+         col_gen.finalize_col();
+@@ -935,8 +835,8 @@ impl InteractionClaimGenerator {
+         )
+             .into_par_iter()
+             .for_each(|(writer, values0, values1)| {
+-                let denom0: PackedQM31 = common_lookup_elements.combine(values0);
+-                let denom1: PackedQM31 = common_lookup_elements.combine(values1);
++                let denom0: PackedQM31 = common_lookup_elements.combine(&values0.expand());
++                let denom1: PackedQM31 = common_lookup_elements.combine(&values1.expand());
+                 writer.write_frac(denom0 + denom1, denom0 * denom1);
+             });
+         col_gen.finalize_col();
+@@ -949,8 +849,8 @@ impl InteractionClaimGenerator {
+         )
+             .into_par_iter()
+             .for_each(|(writer, values0, values1)| {
+-                let denom0: PackedQM31 = common_lookup_elements.combine(values0);
+-                let denom1: PackedQM31 = common_lookup_elements.combine(values1);
++                let denom0: PackedQM31 = common_lookup_elements.combine(&values0.expand());
++                let denom1: PackedQM31 = common_lookup_elements.combine(&values1.expand());
+                 writer.write_frac(denom0 + denom1, denom0 * denom1);
+             });
+         col_gen.finalize_col();
+@@ -963,8 +863,8 @@ impl InteractionClaimGenerator {
+         )
+             .into_par_iter()
+             .for_each(|(writer, values0, values1)| {
+-                let denom0: PackedQM31 = common_lookup_elements.combine(values0);
+-                let denom1: PackedQM31 = common_lookup_elements.combine(values1);
++                let denom0: PackedQM31 = common_lookup_elements.combine(&values0.expand());
++                let denom1: PackedQM31 = common_lookup_elements.combine(&values1.expand());
+                 writer.write_frac(denom0 + denom1, denom0 * denom1);
+             });
+         col_gen.finalize_col();
+@@ -977,8 +877,8 @@ impl InteractionClaimGenerator {
+         )
+             .into_par_iter()
+             .for_each(|(writer, values0, values1)| {
+-                let denom0: PackedQM31 = common_lookup_elements.combine(values0);
+-                let denom1: PackedQM31 = common_lookup_elements.combine(values1);
++                let denom0: PackedQM31 = common_lookup_elements.combine(&values0.expand());
++                let denom1: PackedQM31 = common_lookup_elements.combine(&values1.expand());
+                 writer.write_frac(denom0 + denom1, denom0 * denom1);
+             });
+         col_gen.finalize_col();
+@@ -991,8 +891,8 @@ impl InteractionClaimGenerator {
+         )
+             .into_par_iter()
+             .for_each(|(writer, values0, values1)| {
+-                let denom0: PackedQM31 = common_lookup_elements.combine(values0);
+-                let denom1: PackedQM31 = common_lookup_elements.combine(values1);
++                let denom0: PackedQM31 = common_lookup_elements.combine(&values0.expand());
++                let denom1: PackedQM31 = common_lookup_elements.combine(&values1.expand());
+                 writer.write_frac(denom0 + denom1, denom0 * denom1);
+             });
+         col_gen.finalize_col();
 diff --git a/crates/circuit_prover/src/witness/components/prelude.rs b/crates/circuit_prover/src/witness/components/prelude.rs
-index d142a58d..312be18f 100644
+index d142a58d..74803414 100644
 --- a/crates/circuit_prover/src/witness/components/prelude.rs
 +++ b/crates/circuit_prover/src/witness/components/prelude.rs
-@@ -74,3 +74,61 @@ pub fn pack_preprocessed_column(column: &[usize]) -> Vec<PackedM31> {
+@@ -74,3 +74,112 @@ pub fn pack_preprocessed_column(column: &[usize]) -> Vec<PackedM31> {
      let values: Vec<M31> = column.par_iter().map(|&v| M31::from(v)).collect();
      pack_values(&values)
  }
@@ -117,9 +1415,8 @@ index d142a58d..312be18f 100644
 +    }
 +
 +    fn is_canonical([a, b, xor]: [&[usize]; 3], bits: u32) -> bool {
-+        (0..a.len()).all(|i| {
-+            a[i] == i >> bits && b[i] == i & ((1 << bits) - 1) && xor[i] == a[i] ^ b[i]
-+        })
++        (0..a.len())
++            .all(|i| a[i] == i >> bits && b[i] == i & ((1 << bits) - 1) && xor[i] == a[i] ^ b[i])
 +    }
 +
 +    #[inline]
@@ -132,6 +1429,58 @@ index d142a58d..312be18f 100644
 +                (a << bits) | b
 +            }
 +        }
++    }
++}
++
++// The BLAKE and triple-XOR components use at most 12-bit XOR operands.
++// Share the compact triples between multiplicity counting and the interaction trace.
++#[derive(Clone, Copy)]
++pub struct XorLookup {
++    relation: M31,
++    values: [[u16; N_LANES]; 3],
++}
++
++impl XorLookup {
++    pub fn new(relation: M31, inputs: [PackedM31; 3]) -> Self {
++        Self {
++            relation,
++            values: inputs
++                .map(|v| v.to_array().map(|x| u16::try_from(x.0).expect("wide XOR input"))),
++        }
++    }
++
++    pub fn expand(&self) -> [PackedM31; 4] {
++        let [a, b, c] = self.values.map(|v| PackedM31::from_array(v.map(|x| M31(u32::from(x)))));
++        [PackedM31::broadcast(self.relation), a, b, c]
++    }
++
++    pub fn count(columns: &[&[Self]], add: impl Fn(&[M31; 3]) + Sync) {
++        columns.par_iter().flat_map(|col| col.par_iter()).for_each(|entry| {
++            for lane in 0..N_LANES {
++                add(&from_fn(|i| M31(u32::from(entry.values[i][lane]))));
++            }
++        });
++    }
++}
++
++#[cfg(test)]
++mod compact_xor_tests {
++    use super::*;
++
++    #[test]
++    fn preserves_every_lane_and_relation() {
++        let inputs =
++            from_fn(|i| PackedM31::from_array(from_fn(|j| M31((4095 - i * N_LANES - j) as u32))));
++        let entry = XorLookup::new(M31(112558620), inputs);
++        let [tag, a, b, c] = entry.expand();
++        assert_eq!(tag.to_array(), [M31(112558620); N_LANES]);
++        assert_eq!([a, b, c].map(PackedM31::to_array), inputs.map(PackedM31::to_array));
++    }
++
++    #[test]
++    #[should_panic(expected = "wide XOR input")]
++    fn rejects_truncation() {
++        XorLookup::new(M31(1), [PackedM31::broadcast(M31(65536)); 3]);
 +    }
 +}
 +
@@ -153,6 +1502,289 @@ index d142a58d..312be18f 100644
 +        }
 +    }
 +}
+diff --git a/crates/circuit_prover/src/witness/components/triple_xor.rs b/crates/circuit_prover/src/witness/components/triple_xor.rs
+index 9e34971c..719ea585 100644
+--- a/crates/circuit_prover/src/witness/components/triple_xor.rs
++++ b/crates/circuit_prover/src/witness/components/triple_xor.rs
+@@ -51,11 +51,6 @@ pub fn extract_component_inputs(
+     inputs
+ }
+
+-#[derive(Uninitialized, IterMut, ParIterMut)]
+-struct SubComponentInputs {
+-    verify_bitwise_xor_8: [Vec<verify_bitwise_xor_8::PackedInputType>; 8],
+-}
+-
+ pub fn write_trace(
+     context_values: &[QM31],
+     preprocessed_trace: &PreProcessedTrace,
+@@ -93,11 +88,20 @@ pub fn write_trace(
+             .map(|col| Col::<SimdBackend, M31>::from_iter(col.iter().map(|&x| M31::from(x))).data)
+             .collect_vec();
+
+-    let (trace, lookup_data, sub_component_inputs) =
+-        write_trace_simd(packed_inputs, preprocessed_columns);
+-    for inputs in sub_component_inputs.verify_bitwise_xor_8 {
+-        verify_bitwise_xor_8_state.add_packed_inputs(&inputs, 0);
+-    }
++    let (trace, lookup_data) = write_trace_simd(packed_inputs, preprocessed_columns);
++    XorLookup::count(
++        &[
++            &lookup_data.verify_bitwise_xor_8_0,
++            &lookup_data.verify_bitwise_xor_8_1,
++            &lookup_data.verify_bitwise_xor_8_2,
++            &lookup_data.verify_bitwise_xor_8_3,
++            &lookup_data.verify_bitwise_xor_8_4,
++            &lookup_data.verify_bitwise_xor_8_5,
++            &lookup_data.verify_bitwise_xor_8_6,
++            &lookup_data.verify_bitwise_xor_8_7,
++        ],
++        |input| verify_bitwise_xor_8_state.add_input(input, 0),
++    );
+
+     (trace, Claim { log_size }, InteractionClaimGenerator { log_size, lookup_data })
+ }
+@@ -109,18 +113,16 @@ pub fn write_trace(
+ fn write_trace_simd(
+     inputs: Vec<PackedInputType>,
+     preprocessed_columns: Vec<Vec<PackedM31>>,
+-) -> (ComponentTrace<N_TRACE_COLUMNS>, LookupData, SubComponentInputs) {
++) -> (ComponentTrace<N_TRACE_COLUMNS>, LookupData) {
+     let log_n_packed_rows = inputs.len().ilog2();
+     let log_size = log_n_packed_rows + LOG_N_LANES;
+-    let (mut trace, mut lookup_data, mut sub_component_inputs) = unsafe {
++    let (mut trace, mut lookup_data) = unsafe {
+         (
+             ComponentTrace::<N_TRACE_COLUMNS>::uninitialized(log_size),
+             LookupData::uninitialized(log_n_packed_rows),
+-            SubComponentInputs::uninitialized(log_n_packed_rows),
+         )
+     };
+
+-    let M31_112558620 = PackedM31::broadcast(M31::from(112558620));
+     let M31_256 = PackedM31::broadcast(M31::from(256));
+     let M31_378353459 = PackedM31::broadcast(M31::from(378353459));
+     let UInt16_8 = PackedUInt16::broadcast(UInt16::from(8));
+@@ -133,15 +135,10 @@ fn write_trace_simd(
+         mults,
+     ]: [Vec<PackedM31>; 5] = preprocessed_columns.try_into().unwrap();
+
+-    (
+-        trace.par_iter_mut(),
+-        lookup_data.par_iter_mut(),
+-        sub_component_inputs.par_iter_mut(),
+-        inputs.into_par_iter(),
+-    )
++    (trace.par_iter_mut(), lookup_data.par_iter_mut(), inputs.into_par_iter())
+         .into_par_iter()
+         .enumerate()
+-        .for_each(|(row_index, (row, lookup_data, sub_component_inputs, triple_xor_input))| {
++        .for_each(|(row_index, (row, lookup_data, triple_xor_input))| {
+             let triple_xor_input_addr_0 = triple_xor_input_addr_0[row_index];
+             let triple_xor_input_addr_1 = triple_xor_input_addr_1[row_index];
+             let triple_xor_input_addr_2 = triple_xor_input_addr_2[row_index];
+@@ -239,17 +236,14 @@ fn write_trace_simd(
+                     ^ (PackedUInt16::from_m31(split_16_low_part_size_8_output_tmp_b1429_5[0])));
+             let xor_col16 = xor_tmp_b1429_16.as_m31();
+             *row[16] = xor_col16;
+-            *sub_component_inputs.verify_bitwise_xor_8[0] = [
+-                split_16_low_part_size_8_output_tmp_b1429_1[0],
+-                split_16_low_part_size_8_output_tmp_b1429_5[0],
+-                xor_col16,
+-            ];
+-            *lookup_data.verify_bitwise_xor_8_0 = [
+-                M31_112558620,
+-                split_16_low_part_size_8_output_tmp_b1429_1[0],
+-                split_16_low_part_size_8_output_tmp_b1429_5[0],
+-                xor_col16,
+-            ];
++            *lookup_data.verify_bitwise_xor_8_0 = XorLookup::new(
++                M31(112558620),
++                [
++                    split_16_low_part_size_8_output_tmp_b1429_1[0],
++                    split_16_low_part_size_8_output_tmp_b1429_5[0],
++                    xor_col16,
++                ],
++            );
+
+             // Bitwise Xor Num Bits 8.
+
+@@ -257,10 +251,8 @@ fn write_trace_simd(
+                 ^ (PackedUInt16::from_m31(ms_8_bits_col10)));
+             let xor_col17 = xor_tmp_b1429_18.as_m31();
+             *row[17] = xor_col17;
+-            *sub_component_inputs.verify_bitwise_xor_8[1] =
+-                [ms_8_bits_col8, ms_8_bits_col10, xor_col17];
+             *lookup_data.verify_bitwise_xor_8_1 =
+-                [M31_112558620, ms_8_bits_col8, ms_8_bits_col10, xor_col17];
++                XorLookup::new(M31(112558620), [ms_8_bits_col8, ms_8_bits_col10, xor_col17]);
+
+             // Bitwise Xor Num Bits 8.
+
+@@ -269,17 +261,14 @@ fn write_trace_simd(
+                     ^ (PackedUInt16::from_m31(split_16_low_part_size_8_output_tmp_b1429_7[0])));
+             let xor_col18 = xor_tmp_b1429_20.as_m31();
+             *row[18] = xor_col18;
+-            *sub_component_inputs.verify_bitwise_xor_8[2] = [
+-                split_16_low_part_size_8_output_tmp_b1429_3[0],
+-                split_16_low_part_size_8_output_tmp_b1429_7[0],
+-                xor_col18,
+-            ];
+-            *lookup_data.verify_bitwise_xor_8_2 = [
+-                M31_112558620,
+-                split_16_low_part_size_8_output_tmp_b1429_3[0],
+-                split_16_low_part_size_8_output_tmp_b1429_7[0],
+-                xor_col18,
+-            ];
++            *lookup_data.verify_bitwise_xor_8_2 = XorLookup::new(
++                M31(112558620),
++                [
++                    split_16_low_part_size_8_output_tmp_b1429_3[0],
++                    split_16_low_part_size_8_output_tmp_b1429_7[0],
++                    xor_col18,
++                ],
++            );
+
+             // Bitwise Xor Num Bits 8.
+
+@@ -287,41 +276,29 @@ fn write_trace_simd(
+                 ^ (PackedUInt16::from_m31(ms_8_bits_col11)));
+             let xor_col19 = xor_tmp_b1429_22.as_m31();
+             *row[19] = xor_col19;
+-            *sub_component_inputs.verify_bitwise_xor_8[3] =
+-                [ms_8_bits_col9, ms_8_bits_col11, xor_col19];
+             *lookup_data.verify_bitwise_xor_8_3 =
+-                [M31_112558620, ms_8_bits_col9, ms_8_bits_col11, xor_col19];
+-
+-            *sub_component_inputs.verify_bitwise_xor_8[4] = [
+-                xor_col16,
+-                split_16_low_part_size_8_output_tmp_b1429_9[0],
+-                split_16_low_part_size_8_output_tmp_b1429_13[0],
+-            ];
+-            *lookup_data.verify_bitwise_xor_8_4 = [
+-                M31_112558620,
+-                xor_col16,
+-                split_16_low_part_size_8_output_tmp_b1429_9[0],
+-                split_16_low_part_size_8_output_tmp_b1429_13[0],
+-            ];
+-            *sub_component_inputs.verify_bitwise_xor_8[5] =
+-                [xor_col17, ms_8_bits_col12, ms_8_bits_col14];
++                XorLookup::new(M31(112558620), [ms_8_bits_col9, ms_8_bits_col11, xor_col19]);
++
++            *lookup_data.verify_bitwise_xor_8_4 = XorLookup::new(
++                M31(112558620),
++                [
++                    xor_col16,
++                    split_16_low_part_size_8_output_tmp_b1429_9[0],
++                    split_16_low_part_size_8_output_tmp_b1429_13[0],
++                ],
++            );
+             *lookup_data.verify_bitwise_xor_8_5 =
+-                [M31_112558620, xor_col17, ms_8_bits_col12, ms_8_bits_col14];
+-            *sub_component_inputs.verify_bitwise_xor_8[6] = [
+-                xor_col18,
+-                split_16_low_part_size_8_output_tmp_b1429_11[0],
+-                split_16_low_part_size_8_output_tmp_b1429_15[0],
+-            ];
+-            *lookup_data.verify_bitwise_xor_8_6 = [
+-                M31_112558620,
+-                xor_col18,
+-                split_16_low_part_size_8_output_tmp_b1429_11[0],
+-                split_16_low_part_size_8_output_tmp_b1429_15[0],
+-            ];
+-            *sub_component_inputs.verify_bitwise_xor_8[7] =
+-                [xor_col19, ms_8_bits_col13, ms_8_bits_col15];
++                XorLookup::new(M31(112558620), [xor_col17, ms_8_bits_col12, ms_8_bits_col14]);
++            *lookup_data.verify_bitwise_xor_8_6 = XorLookup::new(
++                M31(112558620),
++                [
++                    xor_col18,
++                    split_16_low_part_size_8_output_tmp_b1429_11[0],
++                    split_16_low_part_size_8_output_tmp_b1429_15[0],
++                ],
++            );
+             *lookup_data.verify_bitwise_xor_8_7 =
+-                [M31_112558620, xor_col19, ms_8_bits_col13, ms_8_bits_col15];
++                XorLookup::new(M31(112558620), [xor_col19, ms_8_bits_col13, ms_8_bits_col15]);
+
+             *lookup_data.gate_0 =
+                 [M31_378353459, triple_xor_input_addr_0, input_a_limb_0_col0, input_a_limb_1_col1];
+@@ -337,7 +314,7 @@ fn write_trace_simd(
+             ];
+             *lookup_data.mults_0 = mults[row_index];
+         });
+-    (trace, lookup_data, sub_component_inputs)
++    (trace, lookup_data)
+ }
+
+ #[derive(Uninitialized, IterMut, ParIterMut)]
+@@ -346,14 +323,14 @@ struct LookupData {
+     gate_1: Vec<[PackedM31; 4]>,
+     gate_2: Vec<[PackedM31; 4]>,
+     gate_3: Vec<[PackedM31; 4]>,
+-    verify_bitwise_xor_8_0: Vec<[PackedM31; 4]>,
+-    verify_bitwise_xor_8_1: Vec<[PackedM31; 4]>,
+-    verify_bitwise_xor_8_2: Vec<[PackedM31; 4]>,
+-    verify_bitwise_xor_8_3: Vec<[PackedM31; 4]>,
+-    verify_bitwise_xor_8_4: Vec<[PackedM31; 4]>,
+-    verify_bitwise_xor_8_5: Vec<[PackedM31; 4]>,
+-    verify_bitwise_xor_8_6: Vec<[PackedM31; 4]>,
+-    verify_bitwise_xor_8_7: Vec<[PackedM31; 4]>,
++    verify_bitwise_xor_8_0: Vec<XorLookup>,
++    verify_bitwise_xor_8_1: Vec<XorLookup>,
++    verify_bitwise_xor_8_2: Vec<XorLookup>,
++    verify_bitwise_xor_8_3: Vec<XorLookup>,
++    verify_bitwise_xor_8_4: Vec<XorLookup>,
++    verify_bitwise_xor_8_5: Vec<XorLookup>,
++    verify_bitwise_xor_8_6: Vec<XorLookup>,
++    verify_bitwise_xor_8_7: Vec<XorLookup>,
+     mults_0: Vec<PackedM31>,
+ }
+
+@@ -377,8 +354,8 @@ impl InteractionClaimGenerator {
+         )
+             .into_par_iter()
+             .for_each(|(writer, values0, values1)| {
+-                let denom0: PackedQM31 = common_lookup_elements.combine(values0);
+-                let denom1: PackedQM31 = common_lookup_elements.combine(values1);
++                let denom0: PackedQM31 = common_lookup_elements.combine(&values0.expand());
++                let denom1: PackedQM31 = common_lookup_elements.combine(&values1.expand());
+                 writer.write_frac(denom0 + denom1, denom0 * denom1);
+             });
+         col_gen.finalize_col();
+@@ -391,8 +368,8 @@ impl InteractionClaimGenerator {
+         )
+             .into_par_iter()
+             .for_each(|(writer, values0, values1)| {
+-                let denom0: PackedQM31 = common_lookup_elements.combine(values0);
+-                let denom1: PackedQM31 = common_lookup_elements.combine(values1);
++                let denom0: PackedQM31 = common_lookup_elements.combine(&values0.expand());
++                let denom1: PackedQM31 = common_lookup_elements.combine(&values1.expand());
+                 writer.write_frac(denom0 + denom1, denom0 * denom1);
+             });
+         col_gen.finalize_col();
+@@ -405,8 +382,8 @@ impl InteractionClaimGenerator {
+         )
+             .into_par_iter()
+             .for_each(|(writer, values0, values1)| {
+-                let denom0: PackedQM31 = common_lookup_elements.combine(values0);
+-                let denom1: PackedQM31 = common_lookup_elements.combine(values1);
++                let denom0: PackedQM31 = common_lookup_elements.combine(&values0.expand());
++                let denom1: PackedQM31 = common_lookup_elements.combine(&values1.expand());
+                 writer.write_frac(denom0 + denom1, denom0 * denom1);
+             });
+         col_gen.finalize_col();
+@@ -419,8 +396,8 @@ impl InteractionClaimGenerator {
+         )
+             .into_par_iter()
+             .for_each(|(writer, values0, values1)| {
+-                let denom0: PackedQM31 = common_lookup_elements.combine(values0);
+-                let denom1: PackedQM31 = common_lookup_elements.combine(values1);
++                let denom0: PackedQM31 = common_lookup_elements.combine(&values0.expand());
++                let denom1: PackedQM31 = common_lookup_elements.combine(&values1.expand());
+                 writer.write_frac(denom0 + denom1, denom0 * denom1);
+             });
+         col_gen.finalize_col();
 diff --git a/crates/circuit_prover/src/witness/components/verify_bitwise_xor_4.rs b/crates/circuit_prover/src/witness/components/verify_bitwise_xor_4.rs
 index 2e78032e..b41b2ab0 100644
 --- a/crates/circuit_prover/src/witness/components/verify_bitwise_xor_4.rs
@@ -2174,7 +3806,7 @@ index 057d6f22..a625a252 100644
          }
          Some(prev)
 diff --git a/crates/stwo/src/prover/backend/simd/blake2s.rs b/crates/stwo/src/prover/backend/simd/blake2s.rs
-index 818d38e9..ac2dd0e6 100644
+index 818d38e9..5109a348 100644
 --- a/crates/stwo/src/prover/backend/simd/blake2s.rs
 +++ b/crates/stwo/src/prover/backend/simd/blake2s.rs
 @@ -3,7 +3,7 @@
@@ -2182,11 +3814,56 @@ index 818d38e9..ac2dd0e6 100644
  use std::array;
  use std::mem::transmute;
 -use std::simd::u32x16;
-+use std::simd::{simd_swizzle, u32x8, u32x16};
++use std::simd::{Simd, u32x16};
 
  use bytemuck::cast_slice;
  use itertools::Itertools;
-@@ -339,57 +339,122 @@ pub fn untranspose_states(mut states: [u32x16; 8]) -> [u32x16; 8] {
+@@ -146,7 +146,20 @@ pub const ZEROS: u32x16 = u32x16::splat(0);
+
+ // `t` is the number of compressed bytes including the current block.
+ pub fn compress_unfinalized(state: [u32x16; 8], chunk: [u32x16; 16], t: u64) -> [u32x16; 8] {
+-    compress16(
++    compress_unfinalized_by_ref(&state, &chunk, t)
++}
++
++pub fn compress_finalize(state: [u32x16; 8], last_block: [u32x16; 16], t: u64) -> [u32x16; 8] {
++    compress_finalize_by_ref(&state, &last_block, t)
++}
++
++#[inline(always)]
++pub(super) fn compress_unfinalized_by_ref(
++    state: &[u32x16; 8],
++    chunk: &[u32x16; 16],
++    t: u64,
++) -> [u32x16; 8] {
++    compress16_by_ref(
+         state,
+         chunk,
+         u32x16::splat(t as u32),
+@@ -157,8 +170,20 @@ pub fn compress_unfinalized(state: [u32x16; 8], chunk: [u32x16; 16], t: u64) ->
+     )
+ }
+
+-pub fn compress_finalize(state: [u32x16; 8], last_block: [u32x16; 16], t: u64) -> [u32x16; 8] {
+-    compress16(state, last_block, u32x16::splat(t as u32), ZEROS, u32x16::splat(0xFFFFFFFF), ZEROS)
++#[inline(always)]
++pub(super) fn compress_finalize_by_ref(
++    state: &[u32x16; 8],
++    last_block: &[u32x16; 16],
++    t: u64,
++) -> [u32x16; 8] {
++    compress16_by_ref(
++        state,
++        last_block,
++        u32x16::splat(t as u32),
++        ZEROS,
++        u32x16::splat(0xFFFFFFFF),
++        ZEROS,
++    )
+ }
+
+ /// Compresses and finalizes 16 instances of BLAKE2s.
+@@ -339,57 +364,133 @@ pub fn untranspose_states(mut states: [u32x16; 8]) -> [u32x16; 8] {
      states
  }
 
@@ -2194,46 +3871,46 @@ index 818d38e9..ac2dd0e6 100644
 -pub fn compress16(
 -    h_vecs: [u32x16; 8],
 -    msg_vecs: [u32x16; 16],
-+/// Applies [`u32::rotate_right(N)`] to each element of the 8-lane vector.
++// Match the frontier's eight lanes on AVX2 and use four on NEON.
++const GROUP_LANES: usize = if cfg!(target_arch = "aarch64") { 4 } else { 8 };
++type Word = Simd<u32, GROUP_LANES>;
++
 +#[inline(always)]
-+fn rotate8<const N: u32>(x: u32x8) -> u32x8 {
++fn rotate_word<const N: u32>(x: Word) -> Word {
 +    (x >> N) | (x << (u32::BITS - N))
 +}
 +
-+/// One BLAKE2s `G` mixing step on an 8-lane slice of the state.
++/// One BLAKE2s `G` mixing step on one group of the state.
 +#[inline(always)]
-+fn g8(v: &mut [u32x8; 16], a: usize, b: usize, c: usize, d: usize, x: u32x8, y: u32x8) {
++fn mix_group(v: &mut [Word; 16], a: usize, b: usize, c: usize, d: usize, x: Word, y: Word) {
 +    v[a] = v[a] + v[b] + x;
-+    v[d] = rotate8::<16>(v[d] ^ v[a]);
++    v[d] = rotate_word::<16>(v[d] ^ v[a]);
 +    v[c] += v[d];
-+    v[b] = rotate8::<12>(v[b] ^ v[c]);
++    v[b] = rotate_word::<12>(v[b] ^ v[c]);
 +    v[a] = v[a] + v[b] + y;
-+    v[d] = rotate8::<8>(v[d] ^ v[a]);
++    v[d] = rotate_word::<8>(v[d] ^ v[a]);
 +    v[c] += v[d];
-+    v[b] = rotate8::<7>(v[b] ^ v[c]);
++    v[b] = rotate_word::<7>(v[b] ^ v[c]);
 +}
 +
-+/// One BLAKE2s round `R` on an 8-lane slice of the state.
++/// One BLAKE2s round `R` on one group of the state.
 +#[inline(always)]
-+fn round8<const R: usize>(v: &mut [u32x8; 16], m: &[u32x8; 16]) {
++fn round_group<const R: usize>(v: &mut [Word; 16], m: &[Word; 16]) {
 +    let s = &SIGMA[R];
-+    g8(v, 0, 4, 8, 12, m[s[0] as usize], m[s[1] as usize]);
-+    g8(v, 1, 5, 9, 13, m[s[2] as usize], m[s[3] as usize]);
-+    g8(v, 2, 6, 10, 14, m[s[4] as usize], m[s[5] as usize]);
-+    g8(v, 3, 7, 11, 15, m[s[6] as usize], m[s[7] as usize]);
-+    g8(v, 0, 5, 10, 15, m[s[8] as usize], m[s[9] as usize]);
-+    g8(v, 1, 6, 11, 12, m[s[10] as usize], m[s[11] as usize]);
-+    g8(v, 2, 7, 8, 13, m[s[12] as usize], m[s[13] as usize]);
-+    g8(v, 3, 4, 9, 14, m[s[14] as usize], m[s[15] as usize]);
++    mix_group(v, 0, 4, 8, 12, m[s[0] as usize], m[s[1] as usize]);
++    mix_group(v, 1, 5, 9, 13, m[s[2] as usize], m[s[3] as usize]);
++    mix_group(v, 2, 6, 10, 14, m[s[4] as usize], m[s[5] as usize]);
++    mix_group(v, 3, 7, 11, 15, m[s[6] as usize], m[s[7] as usize]);
++    mix_group(v, 0, 5, 10, 15, m[s[8] as usize], m[s[9] as usize]);
++    mix_group(v, 1, 6, 11, 12, m[s[10] as usize], m[s[11] as usize]);
++    mix_group(v, 2, 7, 8, 13, m[s[12] as usize], m[s[13] as usize]);
++    mix_group(v, 3, 4, 9, 14, m[s[14] as usize], m[s[15] as usize]);
 +}
 +
-+/// Compresses the low (`HI == false`) or high (`HI == true`) 8 of the 16 BLAKE2s instances.
-+///
-+/// A full 16-word state of 8-lane vectors exactly fills the 16 AVX2 vector registers, whereas the
-+/// 16-lane state needs twice as many and spills on every step. Running the two halves one after
-+/// the other keeps each of them in registers; the result is bit-identical.
++// A group keeps the round state in native vectors and avoids spilling wide temporaries.
 +#[inline(never)]
-+fn compress16_8lane<const HI: bool>(
++fn compress_group(
++    group: usize,
 +    h_vecs: &[u32x16; 8],
 +    msg_vecs: &[u32x16; 16],
      count_low: u32x16,
@@ -2241,16 +3918,13 @@ index 818d38e9..ac2dd0e6 100644
      lastblock: u32x16,
      lastnode: u32x16,
 -) -> [u32x16; 8] {
-+) -> [u32x8; 8] {
-+    let pick = |x: u32x16| -> u32x8 {
-+        if HI {
-+            simd_swizzle!(x, [8, 9, 10, 11, 12, 13, 14, 15])
-+        } else {
-+            simd_swizzle!(x, [0, 1, 2, 3, 4, 5, 6, 7])
-+        }
++) -> [Word; 8] {
++    let pick = |x: &u32x16| {
++        let start = group * GROUP_LANES;
++        Word::from_slice(&x.as_array()[start..start + GROUP_LANES])
 +    };
-+    let h: [u32x8; 8] = std::array::from_fn(|i| pick(h_vecs[i]));
-+    let m: [u32x8; 16] = std::array::from_fn(|i| pick(msg_vecs[i]));
++    let h: [Word; 8] = std::array::from_fn(|i| pick(&h_vecs[i]));
++    let m: [Word; 16] = std::array::from_fn(|i| pick(&msg_vecs[i]));
      let mut v = [
 -        h_vecs[0],
 -        h_vecs[1],
@@ -2276,14 +3950,14 @@ index 818d38e9..ac2dd0e6 100644
 +        h[5],
 +        h[6],
 +        h[7],
-+        u32x8::splat(IV[0]),
-+        u32x8::splat(IV[1]),
-+        u32x8::splat(IV[2]),
-+        u32x8::splat(IV[3]),
-+        u32x8::splat(IV[4]) ^ pick(count_low),
-+        u32x8::splat(IV[5]) ^ pick(count_high),
-+        u32x8::splat(IV[6]) ^ pick(lastblock),
-+        u32x8::splat(IV[7]) ^ pick(lastnode),
++        Word::splat(IV[0]),
++        Word::splat(IV[1]),
++        Word::splat(IV[2]),
++        Word::splat(IV[3]),
++        Word::splat(IV[4]) ^ pick(&count_low),
++        Word::splat(IV[5]) ^ pick(&count_high),
++        Word::splat(IV[6]) ^ pick(&lastblock),
++        Word::splat(IV[7]) ^ pick(&lastnode),
      ];
 
 -    round(&mut v, msg_vecs, 0);
@@ -2296,16 +3970,16 @@ index 818d38e9..ac2dd0e6 100644
 -    round(&mut v, msg_vecs, 7);
 -    round(&mut v, msg_vecs, 8);
 -    round(&mut v, msg_vecs, 9);
-+    round8::<0>(&mut v, &m);
-+    round8::<1>(&mut v, &m);
-+    round8::<2>(&mut v, &m);
-+    round8::<3>(&mut v, &m);
-+    round8::<4>(&mut v, &m);
-+    round8::<5>(&mut v, &m);
-+    round8::<6>(&mut v, &m);
-+    round8::<7>(&mut v, &m);
-+    round8::<8>(&mut v, &m);
-+    round8::<9>(&mut v, &m);
++    round_group::<0>(&mut v, &m);
++    round_group::<1>(&mut v, &m);
++    round_group::<2>(&mut v, &m);
++    round_group::<3>(&mut v, &m);
++    round_group::<4>(&mut v, &m);
++    round_group::<5>(&mut v, &m);
++    round_group::<6>(&mut v, &m);
++    round_group::<7>(&mut v, &m);
++    round_group::<8>(&mut v, &m);
++    round_group::<9>(&mut v, &m);
 
      [
 -        h_vecs[0] ^ v[0] ^ v[8],
@@ -2336,20 +4010,34 @@ index 818d38e9..ac2dd0e6 100644
 +    lastblock: u32x16,
 +    lastnode: u32x16,
 +) -> [u32x16; 8] {
-+    let lo =
-+        compress16_8lane::<false>(&h_vecs, &msg_vecs, count_low, count_high, lastblock, lastnode);
-+    let hi =
-+        compress16_8lane::<true>(&h_vecs, &msg_vecs, count_low, count_high, lastblock, lastnode);
-+    std::array::from_fn(|i| {
-+        simd_swizzle!(lo[i], hi[i], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15])
-+    })
++    compress16_by_ref(&h_vecs, &msg_vecs, count_low, count_high, lastblock, lastnode)
++}
++
++#[inline(always)]
++fn compress16_by_ref(
++    h: &[u32x16; 8],
++    message: &[u32x16; 16],
++    count_low: u32x16,
++    count_high: u32x16,
++    lastblock: u32x16,
++    lastnode: u32x16,
++) -> [u32x16; 8] {
++    let mut result = [ZEROS; 8];
++    for group in 0..16 / GROUP_LANES {
++        let words = compress_group(group, h, message, count_low, count_high, lastblock, lastnode);
++        let start = group * GROUP_LANES;
++        for (dst, word) in result.iter_mut().zip(words) {
++            dst.as_mut_array()[start..start + GROUP_LANES].copy_from_slice(word.as_array());
++        }
++    }
++    result
 +}
 +
  #[cfg(test)]
  mod tests {
      use std::array;
 diff --git a/crates/stwo/src/prover/backend/simd/blake2s_lifted.rs b/crates/stwo/src/prover/backend/simd/blake2s_lifted.rs
-index fef756f8..f075383c 100644
+index fef756f8..7a6431f2 100644
 --- a/crates/stwo/src/prover/backend/simd/blake2s_lifted.rs
 +++ b/crates/stwo/src/prover/backend/simd/blake2s_lifted.rs
 @@ -1,8 +1,8 @@
@@ -2363,7 +4051,7 @@ index fef756f8..f075383c 100644
  use itertools::Itertools;
  use num_traits::Zero;
  #[cfg(feature = "parallel")]
-@@ -13,7 +13,6 @@ use super::m31::LOG_N_LANES;
+@@ -13,14 +13,13 @@ use super::m31::LOG_N_LANES;
  use super::utils::to_lifted_simd;
  use crate::core::fields::m31::{BaseField, N_BYTES_FELT};
  use crate::core::fields::qm31::SECURE_EXTENSION_DEGREE;
@@ -2371,6 +4059,14 @@ index fef756f8..f075383c 100644
  use crate::core::vcs::blake2_hash::Blake2sHash;
  use crate::core::vcs_lifted::blake2_merkle::Blake2sMerkleHasher;
  use crate::core::vcs_lifted::merkle_hasher::MerkleHasherLifted;
+ use crate::core::vcs_lifted::verifier::PACKED_LEAF_SIZE;
+ use crate::parallel_iter;
+ use crate::prover::backend::simd::blake2s::{
+-    INITIAL_STATE, compress_finalize, compress_unfinalized, transpose_msgs, untranspose_states,
++    INITIAL_STATE, compress_finalize, compress_finalize_by_ref, compress_unfinalized_by_ref, transpose_msgs, untranspose_states,
+ };
+ use crate::prover::backend::simd::column::BaseColumn;
+ use crate::prover::backend::simd::m31::{N_LANES, PackedBaseField};
 @@ -32,6 +31,8 @@ const N_FELTS_IN_BLAKE_MESSAGE: usize = 16;
  const N_FELTS_IN_BLAKE_STATE: usize = 8;
  const N_BYTES_IN_BLAKE_MESSAGE: u64 = N_FELTS_IN_BLAKE_MESSAGE as u64 * N_BYTES_FELT as u64;
@@ -3134,7 +4830,7 @@ index fef756f8..f075383c 100644
 +            let log_ratio = pass.msg_log_ratios[j];
 +            to_lifted_simd(columns[pass.start + j].data[i >> log_ratio].into_simd(), log_ratio, i)
 +        });
-+        *state = compress_unfinalized(*state, msgs, local_byte_count);
++        *state = compress_unfinalized_by_ref(state, &msgs, local_byte_count);
 +    }
 +    // Deal with the subsequent chunks in `columns[start + 16..end]`. Note that since `start < end`
 +    // and both are multiples of 16, we have `start + 16 <= end`. All columns in
@@ -3147,7 +4843,7 @@ index fef756f8..f075383c 100644
 +        for (k, state) in tile.iter_mut().enumerate() {
 +            let msgs: [u32x16; N_FELTS_IN_BLAKE_MESSAGE] =
 +                array::from_fn(|j| rows[j][k].into_simd());
-+            *state = compress_unfinalized(*state, msgs, local_byte_count);
++            *state = compress_unfinalized_by_ref(state, &msgs, local_byte_count);
 +        }
 +    }
 +}
@@ -3170,7 +4866,7 @@ index fef756f8..f075383c 100644
 +            let log_ratio = tail_log_ratios[j];
 +            msgs[j] = to_lifted_simd(column.data[i >> log_ratio].into_simd(), log_ratio, i);
 +        }
-+        *state = compress_finalize(*state, msgs, byte_count);
++        *state = compress_finalize_by_ref(state, &msgs, byte_count);
 +    }
 +}
 +
@@ -5761,7 +7457,7 @@ index b522d763..66da51a6 100644
          u32x16::splat(*twiddle_dbl[0].get_unchecked((index + i) & (twiddle_dbl[0].len() - 1)))
      });
 diff --git a/crates/stwo/src/prover/backend/simd/m31.rs b/crates/stwo/src/prover/backend/simd/m31.rs
-index 4d662ccb..a168aa22 100644
+index 4d662ccb..d84779b5 100644
 --- a/crates/stwo/src/prover/backend/simd/m31.rs
 +++ b/crates/stwo/src/prover/backend/simd/m31.rs
 @@ -68,10 +68,34 @@ unsafe impl Sync for PackedM31 {}
@@ -5807,7 +7503,23 @@ index 4d662ccb..a168aa22 100644
      pub const fn into_simd(self) -> Simd<u32, N_LANES> {
          self.0
      }
-@@ -458,6 +483,7 @@ cfg_if::cfg_if! {
+@@ -337,6 +362,7 @@ cfg_if::cfg_if! {
+         use std::simd::u32x4;
+
+         /// Returns `a * b`.
++        #[inline(always)]
+         pub(crate) fn mul_neon(a: PackedM31, b: PackedM31) -> PackedM31 {
+             let [a0, a1, a2, a3, a4, a5, a6, a7]: [int32x2_t; 8] = unsafe { transmute(a) };
+             let [b0, b1, b2, b3, b4, b5, b6, b7]: [int32x2_t; 8] = unsafe { transmute(b) };
+@@ -373,6 +399,7 @@ cfg_if::cfg_if! {
+         /// Returns `a * b`.
+         ///
+         /// `b_double` should be in the range `[0, 2P]`.
++        #[inline(always)]
+         pub(crate) fn mul_doubled_neon(a: PackedM31, b_double: u32x16) -> PackedM31 {
+             let [a0, a1, a2, a3, a4, a5, a6, a7]: [uint32x2_t; 8] = unsafe { transmute(a) };
+             let [b0, b1, b2, b3, b4, b5, b6, b7]: [uint32x2_t; 8] = unsafe { transmute(b_double) };
+@@ -458,6 +485,7 @@ cfg_if::cfg_if! {
          /// Returns `a * b`.
          ///
          /// `b_double` should be in the range `[0, 2P]`.
@@ -5815,7 +7527,7 @@ index 4d662ccb..a168aa22 100644
          pub(crate) fn mul_doubled_avx512(a: PackedM31, b_double: u32x16) -> PackedM31 {
              let a: __m512i = unsafe { transmute(a) };
              let b_double: __m512i = unsafe { transmute(b_double) };
-@@ -509,6 +535,7 @@ cfg_if::cfg_if! {
+@@ -509,6 +537,7 @@ cfg_if::cfg_if! {
          /// Returns `a * b`.
          ///
          /// `b_double` should be in the range `[0, 2P]`.
@@ -5823,7 +7535,7 @@ index 4d662ccb..a168aa22 100644
          pub(crate) fn mul_doubled_avx2(a: PackedM31, b_double: u32x16) -> PackedM31 {
              let [a0, a1]: [__m256i; 2] = unsafe { transmute::<PackedM31, [__m256i; 2]>(a) };
              let [b0_dbl, b1_dbl]: [__m256i; 2] = unsafe { transmute::<u32x16, [__m256i; 2]>(b_double) };
-@@ -574,6 +601,7 @@ cfg_if::cfg_if! {
+@@ -574,6 +603,7 @@ cfg_if::cfg_if! {
          /// Should only be used in the absence of a platform specific implementation.
          ///
          /// `b_double` should be in the range `[0, 2P]`.
