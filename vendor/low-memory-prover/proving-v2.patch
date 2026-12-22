@@ -87,6 +87,378 @@ index 386cf120..f0d2315d 100644
      let circuit_hash = compute_circuit_hash(
          &component_log_sizes,
          pcs_config.fri_params.log_blowup_factor,
+diff --git a/crates/circuit_prover/src/witness/components/prelude.rs b/crates/circuit_prover/src/witness/components/prelude.rs
+index d142a58d..312be18f 100644
+--- a/crates/circuit_prover/src/witness/components/prelude.rs
++++ b/crates/circuit_prover/src/witness/components/prelude.rs
+@@ -74,3 +74,61 @@ pub fn pack_preprocessed_column(column: &[usize]) -> Vec<PackedM31> {
+     let values: Vec<M31> = column.par_iter().map(|&v| M31::from(v)).collect();
+     pack_values(&values)
+ }
++
++/// Fast indexing for the canonical XOR tables. Validate the entire public table
++/// before using its bit layout. Preserve exact tuple lookup for other layouts.
++pub enum XorRows {
++    Direct(u32),
++    Table(HashMap<[M31; 3], usize>),
++}
++
++impl XorRows {
++    pub fn new(trace: &PreProcessedTrace, ids: [PreProcessedColumnId; 3], log_size: u32) -> Self {
++        let columns = ids.each_ref().map(|id| trace.get_column(id).as_slice());
++        let size = 1usize << log_size;
++        assert!(columns.iter().all(|column| column.len() == size));
++        let bits = log_size / 2;
++        if Self::is_canonical(columns, bits) {
++            Self::Direct(bits)
++        } else {
++            Self::Table(make_input_to_row(trace, ids))
++        }
++    }
++
++    fn is_canonical([a, b, xor]: [&[usize]; 3], bits: u32) -> bool {
++        (0..a.len()).all(|i| {
++            a[i] == i >> bits && b[i] == i & ((1 << bits) - 1) && xor[i] == a[i] ^ b[i]
++        })
++    }
++
++    #[inline]
++    pub fn row(&self, input: &[M31; 3]) -> u32 {
++        match self {
++            Self::Table(map) => map[input].try_into().unwrap(),
++            &Self::Direct(bits) => {
++                let [M31(a), M31(b), M31(c)] = *input;
++                assert!((a | b) < 1 << bits && a ^ b == c);
++                (a << bits) | b
++            }
++        }
++    }
++}
++
++#[cfg(test)]
++mod xor_row_tests {
++    use super::*;
++
++    #[test]
++    fn checks_all_three_columns_and_row_order() {
++        let a = [0, 0, 1, 1];
++        let b = [0, 1, 0, 1];
++        let xor = [0, 1, 1, 0];
++        assert!(XorRows::is_canonical([&a, &b, &xor], 1));
++        assert!(!XorRows::is_canonical([&b, &a, &xor], 1));
++        assert!(!XorRows::is_canonical([&a, &b, &[0, 1, 1, 1]], 1));
++        for i in 0..4 {
++            let input = [a[i], b[i], xor[i]].map(M31::from);
++            assert_eq!(XorRows::Direct(1).row(&input), i as u32);
++        }
++    }
++}
+diff --git a/crates/circuit_prover/src/witness/components/verify_bitwise_xor_4.rs b/crates/circuit_prover/src/witness/components/verify_bitwise_xor_4.rs
+index 2e78032e..b41b2ab0 100644
+--- a/crates/circuit_prover/src/witness/components/verify_bitwise_xor_4.rs
++++ b/crates/circuit_prover/src/witness/components/verify_bitwise_xor_4.rs
+@@ -9,7 +9,7 @@ pub type PackedInputType = [PackedM31; 3];
+
+ pub struct ClaimGenerator {
+     pub mults: [AtomicMultiplicityColumn; 1],
+-    input_to_row: HashMap<[M31; 3], usize>,
++    input_to_row: XorRows,
+     preprocessed_trace: Arc<PreProcessedTrace>,
+ }
+
+@@ -24,7 +24,7 @@ impl ClaimGenerator {
+
+         Self {
+             mults,
+-            input_to_row: make_input_to_row(&preprocessed_trace, column_ids),
++            input_to_row: XorRows::new(&preprocessed_trace, column_ids, LOG_SIZE),
+             preprocessed_trace,
+         }
+     }
+@@ -41,7 +41,7 @@ impl ClaimGenerator {
+
+     pub fn add_input(&self, input: &InputType, relation_index: usize) {
+         self.mults[relation_index]
+-            .increase_at((*self.input_to_row.get(input).unwrap()).try_into().unwrap());
++            .increase_at(self.input_to_row.row(input));
+     }
+
+     pub fn add_packed_inputs(&self, packed_inputs: &[PackedInputType], relation_index: usize) {
+diff --git a/crates/circuit_prover/src/witness/components/verify_bitwise_xor_7.rs b/crates/circuit_prover/src/witness/components/verify_bitwise_xor_7.rs
+index daae1f04..e294ed99 100644
+--- a/crates/circuit_prover/src/witness/components/verify_bitwise_xor_7.rs
++++ b/crates/circuit_prover/src/witness/components/verify_bitwise_xor_7.rs
+@@ -9,7 +9,7 @@ pub type PackedInputType = [PackedM31; 3];
+
+ pub struct ClaimGenerator {
+     pub mults: [AtomicMultiplicityColumn; 1],
+-    input_to_row: HashMap<[M31; 3], usize>,
++    input_to_row: XorRows,
+     preprocessed_trace: Arc<PreProcessedTrace>,
+ }
+
+@@ -24,7 +24,7 @@ impl ClaimGenerator {
+
+         Self {
+             mults,
+-            input_to_row: make_input_to_row(&preprocessed_trace, column_ids),
++            input_to_row: XorRows::new(&preprocessed_trace, column_ids, LOG_SIZE),
+             preprocessed_trace,
+         }
+     }
+@@ -41,7 +41,7 @@ impl ClaimGenerator {
+
+     pub fn add_input(&self, input: &InputType, relation_index: usize) {
+         self.mults[relation_index]
+-            .increase_at((*self.input_to_row.get(input).unwrap()).try_into().unwrap());
++            .increase_at(self.input_to_row.row(input));
+     }
+
+     pub fn add_packed_inputs(&self, packed_inputs: &[PackedInputType], relation_index: usize) {
+diff --git a/crates/circuit_prover/src/witness/components/verify_bitwise_xor_8.rs b/crates/circuit_prover/src/witness/components/verify_bitwise_xor_8.rs
+index 7e0077b9..c1ce4ab5 100644
+--- a/crates/circuit_prover/src/witness/components/verify_bitwise_xor_8.rs
++++ b/crates/circuit_prover/src/witness/components/verify_bitwise_xor_8.rs
+@@ -9,7 +9,7 @@ pub type PackedInputType = [PackedM31; 3];
+
+ pub struct ClaimGenerator {
+     pub mults: [AtomicMultiplicityColumn; 2],
+-    input_to_row: HashMap<[M31; 3], usize>,
++    input_to_row: XorRows,
+     preprocessed_trace: Arc<PreProcessedTrace>,
+ }
+
+@@ -23,7 +23,7 @@ impl ClaimGenerator {
+         ];
+         Self {
+             mults,
+-            input_to_row: make_input_to_row(&preprocessed_trace, column_ids),
++            input_to_row: XorRows::new(&preprocessed_trace, column_ids, LOG_SIZE),
+             preprocessed_trace,
+         }
+     }
+@@ -40,7 +40,7 @@ impl ClaimGenerator {
+
+     pub fn add_input(&self, input: &InputType, relation_index: usize) {
+         self.mults[relation_index]
+-            .increase_at((*self.input_to_row.get(input).unwrap()).try_into().unwrap());
++            .increase_at(self.input_to_row.row(input));
+     }
+
+     pub fn add_packed_inputs(&self, packed_inputs: &[PackedInputType], relation_index: usize) {
+diff --git a/crates/circuit_prover/src/witness/components/verify_bitwise_xor_9.rs b/crates/circuit_prover/src/witness/components/verify_bitwise_xor_9.rs
+index dae2c014..f328d798 100644
+--- a/crates/circuit_prover/src/witness/components/verify_bitwise_xor_9.rs
++++ b/crates/circuit_prover/src/witness/components/verify_bitwise_xor_9.rs
+@@ -9,7 +9,7 @@ pub type PackedInputType = [PackedM31; 3];
+
+ pub struct ClaimGenerator {
+     pub mults: [AtomicMultiplicityColumn; 1],
+-    input_to_row: HashMap<[M31; 3], usize>,
++    input_to_row: XorRows,
+     preprocessed_trace: Arc<PreProcessedTrace>,
+ }
+
+@@ -24,7 +24,7 @@ impl ClaimGenerator {
+
+         Self {
+             mults,
+-            input_to_row: make_input_to_row(&preprocessed_trace, column_ids),
++            input_to_row: XorRows::new(&preprocessed_trace, column_ids, LOG_SIZE),
+             preprocessed_trace,
+         }
+     }
+@@ -41,7 +41,7 @@ impl ClaimGenerator {
+
+     pub fn add_input(&self, input: &InputType, relation_index: usize) {
+         self.mults[relation_index]
+-            .increase_at((*self.input_to_row.get(input).unwrap()).try_into().unwrap());
++            .increase_at(self.input_to_row.row(input));
+     }
+
+     pub fn add_packed_inputs(&self, packed_inputs: &[PackedInputType], relation_index: usize) {
+diff --git a/crates/circuit_prover/src/witness/trace.rs b/crates/circuit_prover/src/witness/trace.rs
+index a7f15ae2..00761bc6 100644
+--- a/crates/circuit_prover/src/witness/trace.rs
++++ b/crates/circuit_prover/src/witness/trace.rs
+@@ -15,6 +15,7 @@ use stwo::core::fields::qm31::QM31;
+ use stwo::prover::TreeBuilder;
+ use stwo::prover::backend::BackendForChannel;
+ use stwo::prover::backend::simd::SimdBackend;
++use stwo::prover::mempool::BaseColumnPool;
+ use stwo::prover::poly::circle::PolyOps;
+ use stwo::prover::poly::twiddles::TwiddleTree;
+
+@@ -38,6 +39,7 @@ pub fn write_trace<MC: MerkleChannel>(
+ where
+     SimdBackend: BackendForChannel<MC>,
+ {
++    let pool = BaseColumnPool::<SimdBackend>::new();
+     let preprocessed_trace_ref = preprocessed_trace.as_ref();
+
+     // Parent scope: eq/qm31_ops traces run as spawns alongside everything else.
+@@ -72,13 +74,13 @@ where
+                 preprocessed_trace_ref,
+                 &trace_generator.qm31_ops_trace_generator,
+             );
+-            let polys = SimdBackend::interpolate_columns(trace.to_evals(), twiddles);
++            let polys = SimdBackend::interpolate_columns_pooled(trace.to_evals(), twiddles, &pool);
+             qm31_ops_result.write((polys, log_size, lookup_data));
+         });
+         s.spawn(|_| {
+             let (trace, log_size, lookup_data) =
+                 eq::write_trace(context_values, preprocessed_trace_ref);
+-            let polys = SimdBackend::interpolate_columns(trace.to_evals(), twiddles);
++            let polys = SimdBackend::interpolate_columns_pooled(trace.to_evals(), twiddles, &pool);
+             eq_result.write((polys, log_size, lookup_data));
+         });
+
+@@ -163,47 +165,47 @@ where
+         s.spawn(|_| {
+             let trace = unsafe { triple_xor_trace_data.assume_init() };
+             triple_xor_polys_result
+-                .write(SimdBackend::interpolate_columns(trace.to_evals(), twiddles));
++                .write(SimdBackend::interpolate_columns_pooled(trace.to_evals(), twiddles, &pool));
+         });
+         s.spawn(|_| {
+             let trace = unsafe { m_31_to_u_32_trace_data.assume_init() };
+             m_31_to_u_32_polys_result
+-                .write(SimdBackend::interpolate_columns(trace.to_evals(), twiddles));
++                .write(SimdBackend::interpolate_columns_pooled(trace.to_evals(), twiddles, &pool));
+         });
+         s.spawn(|_| {
+             let trace = unsafe { blake_g_gate_trace_data.assume_init() };
+             blake_g_gate_polys_result
+-                .write(SimdBackend::interpolate_columns(trace.to_evals(), twiddles));
++                .write(SimdBackend::interpolate_columns_pooled(trace.to_evals(), twiddles, &pool));
+         });
+         s.spawn(|_| {
+             let (trace, _claim, interaction_claim_gen) = verify_bitwise_xor_8_state.write_trace();
+-            let polys = SimdBackend::interpolate_columns(trace.to_evals(), twiddles);
++            let polys = SimdBackend::interpolate_columns_pooled(trace.to_evals(), twiddles, &pool);
+             verify_bitwise_xor_8_result.write((polys, interaction_claim_gen));
+         });
+         s.spawn(|_| {
+             let (trace, _claim, interaction_claim_gen) = verify_bitwise_xor_12_state.write_trace();
+             // verify_bitwise_xor_12 returns Vec<CircleEvaluation> directly, not ComponentTrace.
+-            let polys = SimdBackend::interpolate_columns(trace, twiddles);
++            let polys = SimdBackend::interpolate_columns_pooled(trace, twiddles, &pool);
+             verify_bitwise_xor_12_result.write((polys, interaction_claim_gen));
+         });
+         s.spawn(|_| {
+             let (trace, _claim, interaction_claim_gen) = verify_bitwise_xor_4_state.write_trace();
+-            let polys = SimdBackend::interpolate_columns(trace.to_evals(), twiddles);
++            let polys = SimdBackend::interpolate_columns_pooled(trace.to_evals(), twiddles, &pool);
+             verify_bitwise_xor_4_result.write((polys, interaction_claim_gen));
+         });
+         s.spawn(|_| {
+             let (trace, _claim, interaction_claim_gen) = verify_bitwise_xor_7_state.write_trace();
+-            let polys = SimdBackend::interpolate_columns(trace.to_evals(), twiddles);
++            let polys = SimdBackend::interpolate_columns_pooled(trace.to_evals(), twiddles, &pool);
+             verify_bitwise_xor_7_result.write((polys, interaction_claim_gen));
+         });
+         s.spawn(|_| {
+             let (trace, _claim, interaction_claim_gen) = verify_bitwise_xor_9_state.write_trace();
+-            let polys = SimdBackend::interpolate_columns(trace.to_evals(), twiddles);
++            let polys = SimdBackend::interpolate_columns_pooled(trace.to_evals(), twiddles, &pool);
+             verify_bitwise_xor_9_result.write((polys, interaction_claim_gen));
+         });
+         s.spawn(|_| {
+             let (trace, _claim, interaction_claim_gen) = range_check_16_state.write_trace();
+-            let polys = SimdBackend::interpolate_columns(trace.to_evals(), twiddles);
++            let polys = SimdBackend::interpolate_columns_pooled(trace.to_evals(), twiddles, &pool);
+             range_check_16_result.write((polys, interaction_claim_gen));
+         });
+     });
+@@ -320,6 +322,7 @@ pub fn write_interaction_trace<MC: MerkleChannel>(
+ where
+     SimdBackend: BackendForChannel<MC>,
+ {
++    let pool = BaseColumnPool::<SimdBackend>::new();
+     // Extract log sizes before parallel section.
+     let eq_log_size = component_log_sizes.eq;
+     let qm31_ops_log_size = component_log_sizes.qm_31_ops;
+@@ -351,7 +354,7 @@ where
+                 eq_lookup_data,
+                 &interaction_elements.common_lookup_elements,
+             );
+-            all_polys.eq = SimdBackend::interpolate_columns(trace, twiddles);
++            all_polys.eq = SimdBackend::interpolate_columns_pooled(trace, twiddles, &pool);
+             claimed_sums.eq = claimed_sum;
+         });
+         s.spawn(|_| {
+@@ -360,61 +363,61 @@ where
+                 qm31_ops_lookup_data,
+                 &interaction_elements.common_lookup_elements,
+             );
+-            all_polys.qm_31_ops = SimdBackend::interpolate_columns(trace, twiddles);
++            all_polys.qm_31_ops = SimdBackend::interpolate_columns_pooled(trace, twiddles, &pool);
+             claimed_sums.qm_31_ops = claimed_sum;
+         });
+         s.spawn(|_| {
+             let (trace, claim) =
+                 triple_xor.write_interaction_trace(&interaction_elements.common_lookup_elements);
+-            all_polys.triple_xor = SimdBackend::interpolate_columns(trace, twiddles);
++            all_polys.triple_xor = SimdBackend::interpolate_columns_pooled(trace, twiddles, &pool);
+             claimed_sums.triple_xor = claim.claimed_sum;
+         });
+         s.spawn(|_| {
+             let (trace, claim) =
+                 m_31_to_u_32.write_interaction_trace(&interaction_elements.common_lookup_elements);
+-            all_polys.m_31_to_u_32 = SimdBackend::interpolate_columns(trace, twiddles);
++            all_polys.m_31_to_u_32 = SimdBackend::interpolate_columns_pooled(trace, twiddles, &pool);
+             claimed_sums.m_31_to_u_32 = claim.claimed_sum;
+         });
+         s.spawn(|_| {
+             let (trace, claim) =
+                 blake_g_gate.write_interaction_trace(&interaction_elements.common_lookup_elements);
+-            all_polys.blake_g_gate = SimdBackend::interpolate_columns(trace, twiddles);
++            all_polys.blake_g_gate = SimdBackend::interpolate_columns_pooled(trace, twiddles, &pool);
+             claimed_sums.blake_g_gate = claim.claimed_sum;
+         });
+         s.spawn(|_| {
+             let (trace, claim) = verify_bitwise_xor_8
+                 .write_interaction_trace(&interaction_elements.common_lookup_elements);
+-            all_polys.verify_bitwise_xor_8 = SimdBackend::interpolate_columns(trace, twiddles);
++            all_polys.verify_bitwise_xor_8 = SimdBackend::interpolate_columns_pooled(trace, twiddles, &pool);
+             claimed_sums.verify_bitwise_xor_8 = claim.claimed_sum;
+         });
+         s.spawn(|_| {
+             let (trace, claim) = verify_bitwise_xor_12
+                 .write_interaction_trace(&interaction_elements.common_lookup_elements);
+-            all_polys.verify_bitwise_xor_12 = SimdBackend::interpolate_columns(trace, twiddles);
++            all_polys.verify_bitwise_xor_12 = SimdBackend::interpolate_columns_pooled(trace, twiddles, &pool);
+             claimed_sums.verify_bitwise_xor_12 = claim.claimed_sum;
+         });
+         s.spawn(|_| {
+             let (trace, claim) = verify_bitwise_xor_4
+                 .write_interaction_trace(&interaction_elements.common_lookup_elements);
+-            all_polys.verify_bitwise_xor_4 = SimdBackend::interpolate_columns(trace, twiddles);
++            all_polys.verify_bitwise_xor_4 = SimdBackend::interpolate_columns_pooled(trace, twiddles, &pool);
+             claimed_sums.verify_bitwise_xor_4 = claim.claimed_sum;
+         });
+         s.spawn(|_| {
+             let (trace, claim) = verify_bitwise_xor_7
+                 .write_interaction_trace(&interaction_elements.common_lookup_elements);
+-            all_polys.verify_bitwise_xor_7 = SimdBackend::interpolate_columns(trace, twiddles);
++            all_polys.verify_bitwise_xor_7 = SimdBackend::interpolate_columns_pooled(trace, twiddles, &pool);
+             claimed_sums.verify_bitwise_xor_7 = claim.claimed_sum;
+         });
+         s.spawn(|_| {
+             let (trace, claim) = verify_bitwise_xor_9
+                 .write_interaction_trace(&interaction_elements.common_lookup_elements);
+-            all_polys.verify_bitwise_xor_9 = SimdBackend::interpolate_columns(trace, twiddles);
++            all_polys.verify_bitwise_xor_9 = SimdBackend::interpolate_columns_pooled(trace, twiddles, &pool);
+             claimed_sums.verify_bitwise_xor_9 = claim.claimed_sum;
+         });
+         s.spawn(|_| {
+             let (trace, claim) = range_check_16
+                 .write_interaction_trace(&interaction_elements.common_lookup_elements);
+-            all_polys.range_check_16 = SimdBackend::interpolate_columns(trace, twiddles);
++            all_polys.range_check_16 = SimdBackend::interpolate_columns_pooled(trace, twiddles, &pool);
+             claimed_sums.range_check_16 = claim.claimed_sum;
+         });
+     });
 diff --git a/crates/circuits/src/context.rs b/crates/circuits/src/context.rs
 index 0c2d5e50..ae4ad4e7 100644
 --- a/crates/circuits/src/context.rs
@@ -1144,7 +1516,7 @@ index 9161151a..923fc804 100644
 -pub const CIRCUIT_STORE_POLYNOMIALS_COEFFICIENTS: bool = true;
 +pub const CIRCUIT_STORE_POLYNOMIALS_COEFFICIENTS: bool = false;
 diff --git a/crates/privacy_prove/src/lib.rs b/crates/privacy_prove/src/lib.rs
-index da8b88a7..089d4f20 100644
+index da8b88a7..dc5ae406 100644
 --- a/crates/privacy_prove/src/lib.rs
 +++ b/crates/privacy_prove/src/lib.rs
 @@ -7,7 +7,7 @@ use std::error::Error;
@@ -1165,7 +1537,7 @@ index da8b88a7..089d4f20 100644
  };
  use circuit_serialize::serialize::CircuitSerialize;
  use circuit_verifier::verify::CircuitConfig;
-@@ -68,14 +68,17 @@ use crate::consts::{
+@@ -68,14 +68,19 @@ use crate::consts::{
      CAIRO_PROVER_PARAMS, CAIRO_RUN_CONFIG, CIRCUIT_STORE_POLYNOMIALS_COEFFICIENTS,
  };
 
@@ -1182,6 +1554,8 @@ index da8b88a7..089d4f20 100644
 -    pub cairo_verifier_config: CairoVerifierConfig,
 -    pub circuit_preprocessed_tree: CommitmentTreeProver<SimdBackend, Blake2sMerkleChannel>,
 -    pub preprocessed_circuit: PreprocessedCircuit,
++    // Shared only by proofs using this exact trace, lifting size and twiddle tree.
++    cairo_preprocessed_tree: LazyPrecompute<CommitmentTreeProver<SimdBackend, Blake2sMerkleChannel>>,
 +    pub cairo_verifier_config: Arc<CairoVerifierConfig>,
 +    pub circuit_preprocessed_tree:
 +        LazyPrecompute<CommitmentTreeProver<SimdBackend, Blake2sMerkleChannel>>,
@@ -1189,7 +1563,7 @@ index da8b88a7..089d4f20 100644
      pub circuit_config: CircuitConfig,
      pub proof_config: ProofConfig,
  }
-@@ -105,14 +108,13 @@ pub fn prepare_recursive_prover_precomputes()
+@@ -105,14 +110,13 @@ pub fn prepare_recursive_prover_precomputes()
  -> Result<Arc<RecursiveProverPrecomputes>, Box<dyn Error>> {
      let _span = span!(Level::INFO, "prepare_privacy_recursiveprover_precomputes").entered();
 
@@ -1206,7 +1580,7 @@ index da8b88a7..089d4f20 100644
      let LiftingSizePolicy::Fixed(cairo_lifting_log_size) = CAIRO_PROVER_PARAMS.lifting_size_policy
      else {
          panic!("Only LiftingSizePolicy::Fixed is supported with a precomputed preprocessed tree");
-@@ -121,45 +123,39 @@ pub fn prepare_recursive_prover_precomputes()
+@@ -121,46 +125,57 @@ pub fn prepare_recursive_prover_precomputes()
 
      // Precompute twiddles.
      let max_domain_size = max(cairo_lifting_log_size, circuit_lifting_log_size);
@@ -1245,6 +1619,22 @@ index da8b88a7..089d4f20 100644
 -        circuit_config.config.preprocessed_lifting_log_size,
 -        &base_column_pool,
 -    );
++    let trace = cairo_preprocessed_trace.clone();
++    let cairo_twiddles = twiddles.clone();
++    let cairo_pool = base_column_pool.clone();
++    let cairo_preprocessed_tree: LazyPrecompute<_> = LazyLock::new(Box::new(move || {
++        let polys = SimdBackend::interpolate_columns_pooled(
++            gen_trace(trace), &cairo_twiddles, &cairo_pool,
++        );
++        CommitmentTreeProver::<SimdBackend, Blake2sMerkleChannel>::new(
++            polys,
++            CAIRO_PCS_CONFIG.fri_params.log_blowup_factor,
++            &cairo_twiddles,
++            CAIRO_PROVER_PARAMS.store_polynomials_coefficients,
++            cairo_lifting_log_size,
++            &cairo_pool,
++        )
++    }));
 +    // The circuit preprocessing is not needed until the Cairo proof has been released.
 +    let config = cairo_verifier_config.clone();
 +    let preprocessed_circuit: Arc<LazyPrecompute<PreprocessedCircuit>> =
@@ -1271,36 +1661,11 @@ index da8b88a7..089d4f20 100644
          cairo_preprocessed_trace,
 -        cairo_preprocessed_tree,
          cairo_verifier_config,
++        cairo_preprocessed_tree,
          circuit_preprocessed_tree,
          preprocessed_circuit,
-@@ -206,16 +202,33 @@ pub fn privacy_recursive_prove(
-     let (prover_input, output_preimage) = run_privacy_bootloader(pie)?;
-
-     info!("Generate the cairo proof");
-+    // Own this tree per proof so its evaluations can be reused by the circuit leg.
-+    let cairo_polys = SimdBackend::interpolate_columns(
-+        gen_trace(precomputes.cairo_preprocessed_trace.clone()),
-+        &precomputes.twiddles,
-+    );
-+    let LiftingSizePolicy::Fixed(lifting) = CAIRO_PROVER_PARAMS.lifting_size_policy else {
-+        unreachable!("privacy proving uses fixed lifting");
-+    };
-+    let cairo_tree = CommitmentTreeProver::<SimdBackend, Blake2sMerkleChannel>::new(
-+        cairo_polys,
-+        CAIRO_PCS_CONFIG.fri_params.log_blowup_factor,
-+        &precomputes.twiddles,
-+        CAIRO_PROVER_PARAMS.store_polynomials_coefficients,
-+        lifting,
-+        &precomputes.base_column_pool,
-+    );
-     let cairo_proof = prove_cairo_with_precompute(
-         &precomputes.base_column_pool,
-         &precomputes.twiddles,
-         precomputes.cairo_preprocessed_trace.clone(),
--        MaybeOwned::Borrowed(&precomputes.cairo_preprocessed_tree),
-+        MaybeOwned::Owned(cairo_tree),
-         prover_input,
-         CAIRO_PROVER_PARAMS,
+         circuit_config,
+@@ -216,6 +231,7 @@ pub fn privacy_recursive_prove(
      )?;
      info!("Prepare the cairo proof for the cairo-circuit verifier");
      let (proof, serialized_aux_data) = prepare_cairo_proof_for_circuit_verifier(&cairo_proof);
@@ -1308,7 +1673,7 @@ index da8b88a7..089d4f20 100644
 
      info!("Build the cairo-circuit verifier context");
      let output_hash = compute_privacy_bootloader_output_hash(&output_preimage);
-@@ -229,10 +242,10 @@ pub fn privacy_recursive_prove(
+@@ -229,10 +245,10 @@ pub fn privacy_recursive_prove(
          return Err("Circuit is not valid".into());
      };
      pad_context(&mut context);
@@ -1984,7 +2349,7 @@ index 818d38e9..ac2dd0e6 100644
  mod tests {
      use std::array;
 diff --git a/crates/stwo/src/prover/backend/simd/blake2s_lifted.rs b/crates/stwo/src/prover/backend/simd/blake2s_lifted.rs
-index fef756f8..eca92402 100644
+index fef756f8..f075383c 100644
 --- a/crates/stwo/src/prover/backend/simd/blake2s_lifted.rs
 +++ b/crates/stwo/src/prover/backend/simd/blake2s_lifted.rs
 @@ -1,8 +1,8 @@
@@ -2057,7 +2422,8 @@ index fef756f8..eca92402 100644
 -        let lifting_indices =
 -            get_lifting_indices(columns.iter().map(|c| c.data.len()), last_chunk_index);
 -        let mut byte_count = 0_u64;
--
++        let plan = LeavesPlan::new(columns);
+
 -        // The actual log size of `prev_layer_states` is equal to `max_log_size`, but only the first
 -        // two entries are accessed for the computation of the first iteration.
 -        let mut prev_chunk_max_log_size = 0;
@@ -2091,8 +2457,7 @@ index fef756f8..eca92402 100644
 -                        i,
 -                    )
 -                });
-+        let plan = LeavesPlan::new(columns);
-
+-
 -                *state = compress_unfinalized(prev_state, msgs, local_byte_count);
 -                // Deal with the subsequent chunks in columns[start + 16..end]`. Note that since
 -                // `start < end` and both are multiples of 16, we have `start + 16 <= end`,
@@ -2233,18 +2598,18 @@ index fef756f8..eca92402 100644
      fn build_next_layer(prev_layer: &Vec<Blake2sHash>) -> Vec<Blake2sHash> {
          // The log size of the current layer that needs to be built.
          let log_size: u32 = prev_layer.len().ilog2() - 1;
-@@ -241,26 +109,556 @@ impl MerkleOpsLifted<Blake2sMerkleHasher> for SimdBackend {
+@@ -241,26 +109,592 @@ impl MerkleOpsLifted<Blake2sMerkleHasher> for SimdBackend {
          }
          // Safety: no index in `res` is ever read without having been written to
          // before.
 -        let mut res: Vec<Blake2sHash> = unsafe { uninit_vec(1 << log_size) };
-+        let mut res: Vec<Blake2sHash> = vec![Blake2sHash::default(); 1 << log_size];
-
+-
 -        #[cfg(not(feature = "parallel"))]
 -        let iter = res.chunks_mut(1 << LOG_N_LANES);
 -        #[cfg(feature = "parallel")]
 -        let iter = res.par_chunks_mut(1 << LOG_N_LANES);
--
++        let mut res: Vec<Blake2sHash> = vec![Blake2sHash::default(); 1 << log_size];
+
 -        iter.enumerate().for_each(|(i, dst)| {
 +        chunks_mut_iter(&mut res, 1 << LOG_N_LANES).enumerate().for_each(|(i, dst)| {
              let state = INITIAL_STATE;
@@ -2338,24 +2703,31 @@ index fef756f8..eca92402 100644
 +        }
 +        let plan = LeavesPlan::new(columns);
 +
-+        // Every tile of `TILE` states is reduced to one state of the layer `FUSED_LEVELS`.
-+        let mut top: Vec<Blake2sHash> =
-+            vec![Blake2sHash::default(); 1 << (lifting_log_size - FUSED_LEVELS)];
-+        chunks_mut_iter(&mut top, N_HASHES_PER_SIMD_STATE).enumerate().for_each(
-+            |(tile_index, dst)| {
-+                let mut states = [INITIAL_STATE; TILE];
-+                plan.compute_tile(tile_index * TILE, &mut states);
-+                let mut n_states = TILE;
-+                while n_states > 1 {
-+                    // Hash pairs of states into the states of the next layer.
-+                    n_states /= 2;
-+                    for k in 0..n_states {
-+                        states[k] = hash_state_pair(&states[2 * k], &states[2 * k + 1]);
-+                    }
++        // Every tile of `TILE` states is reduced to one state of the layer `FUSED_LEVELS`: the
++        // tile's `N_HASHES_PER_SIMD_STATE` hashes, collected in tile order.
++        let tile_hashes = |tile_index: usize| -> [Blake2sHash; N_HASHES_PER_SIMD_STATE] {
++            let mut states = [INITIAL_STATE; TILE];
++            plan.compute_tile(tile_index * TILE, &mut states);
++            let mut n_states = TILE;
++            while n_states > 1 {
++                // Hash pairs of states into the states of the next layer.
++                n_states /= 2;
++                for k in 0..n_states {
++                    states[k] = hash_state_pair(&states[2 * k], &states[2 * k + 1]);
 +                }
-+                store_states(untranspose_states(states[0]), dst);
-+            },
-+        );
++            }
++            let mut dst = [Blake2sHash::default(); N_HASHES_PER_SIMD_STATE];
++            store_states(untranspose_states(states[0]), &mut dst);
++            dst
++        };
++        let n_tiles = (1usize << (lifting_log_size - FUSED_LEVELS)) / N_HASHES_PER_SIMD_STATE;
++        #[cfg(feature = "parallel")]
++        let top: Vec<[Blake2sHash; N_HASHES_PER_SIMD_STATE]> =
++            (0..n_tiles).into_par_iter().map(tile_hashes).collect();
++        #[cfg(not(feature = "parallel"))]
++        let top: Vec<[Blake2sHash; N_HASHES_PER_SIMD_STATE]> =
++            (0..n_tiles).map(tile_hashes).collect();
++        let top: Vec<Blake2sHash> = top.into_flattened();
 +
 +        let mut layers: Vec<Vec<Blake2sHash>> = (0..FUSED_LEVELS).map(|_| Vec::new()).collect();
 +        layers.push(top);
@@ -2572,7 +2944,20 @@ index fef756f8..eca92402 100644
 +        let lifting_indices =
 +            get_lifting_indices(columns.iter().map(|c| c.data.len()), last_chunk_index);
 +        let mut byte_count = 0_u64;
-+        let mut passes: Vec<Pass> = lifting_indices
++        // A pass whose first chunk's columns are all smaller than its domain hashes that chunk on
++        // the domain of its largest column, as a pass of its own, and lifts the states from there.
++        let lifting_indices = lifting_indices
++            .into_iter()
++            .tuple_windows()
++            .flat_map(|(start, end)| {
++                let split = end - start > N_FELTS_IN_BLAKE_MESSAGE
++                    && columns[start + N_FELTS_IN_BLAKE_MESSAGE - 1].data.len() < columns[end - 1].data.len();
++                [Some(start), split.then_some(start + N_FELTS_IN_BLAKE_MESSAGE)]
++            })
++            .flatten()
++            .chain([last_chunk_index])
++            .collect_vec();
++        let passes: Vec<Pass> = lifting_indices
 +            .into_iter()
 +            .tuple_windows()
 +            .map(|(start, end)| {
@@ -2592,6 +2977,22 @@ index fef756f8..eca92402 100644
 +                pass
 +            })
 +            .collect();
++        // A pass whose columns all have the size of the previous pass's domain continues that pass:
++        // its chunks are hashed as further chunks of it, with the same byte counts, instead of in a
++        // pass of its own over the same domain.
++        let mut passes = passes.into_iter().fold(Vec::<Pass>::new(), |mut merged, pass| {
++            match merged.last_mut() {
++                Some(last)
++                    if last.log_size == pass.log_size
++                        && last.end == pass.start
++                        && pass.msg_log_ratios.iter().all(|&ratio| ratio == 0) =>
++                {
++                    last.end = pass.end;
++                }
++                _ => merged.push(pass),
++            }
++            merged
++        });
 +        let tail_log_ratios: Vec<u32> = columns[last_chunk_index..]
 +            .iter()
 +            .map(|column| max_log_size - column.data.len().ilog2())
@@ -2800,7 +3201,7 @@ index fef756f8..eca92402 100644
  }
 
  impl PackLeavesOps for SimdBackend {
-@@ -274,25 +672,37 @@ impl PackLeavesOps for SimdBackend {
+@@ -274,25 +708,37 @@ impl PackLeavesOps for SimdBackend {
          let output_packed_len = output_len.div_ceil(N_LANES);
 
          let mut packed_simd: [Vec<PackedBaseField>; SECURE_EXTENSION_DEGREE * PACKED_LEAF_SIZE] =
@@ -2853,7 +3254,7 @@ index fef756f8..eca92402 100644
          // Transpose the tail. If `tail_rows > 0` then necessarily we haven't entered the previous
          // loop.
 diff --git a/crates/stwo/src/prover/backend/simd/circle.rs b/crates/stwo/src/prover/backend/simd/circle.rs
-index 228c1cf6..7893195c 100644
+index 228c1cf6..5bc90324 100644
 --- a/crates/stwo/src/prover/backend/simd/circle.rs
 +++ b/crates/stwo/src/prover/backend/simd/circle.rs
 @@ -22,13 +22,15 @@ use crate::core::fields::{Field, FieldExpOps, batch_inverse};
@@ -3306,13 +3707,18 @@ index 228c1cf6..7893195c 100644
      fn eval_at_point_by_folding(
          evals: &CircleEvaluation<Self, BaseField, BitReversedOrder>,
          point: CirclePoint<SecureField>,
-@@ -413,31 +751,106 @@ impl PolyOps for SimdBackend {
+@@ -413,31 +751,118 @@ impl PolyOps for SimdBackend {
          // Evaluate on big domains by evaluating on several subdomains.
          let log_subdomains = log_size - fft_log_size;
 
 -        for i in 0..(1 << log_subdomains) {
 -            // The subdomain twiddles are a slice of the large domain twiddles.
 -            let subdomain_twiddles = (0..(fft_log_size - 1))
+-                .map(|layer_i| {
+-                    &twiddles[layer_i as usize]
+-                        [i << (fft_log_size - 2 - layer_i)..(i + 1) << (fft_log_size - 2 - layer_i)]
+-                })
+-                .collect::<Vec<_>>();
 +        // The twiddles of each subdomain are a slice of the large domain twiddles.
 +        let subdomain_twiddles = (0..(1usize << log_subdomains))
 +            .map(|i| {
@@ -3324,7 +3730,19 @@ index 228c1cf6..7893195c 100644
 +                    .collect::<Vec<_>>()
 +            })
 +            .collect::<Vec<_>>();
-+
+
+-            // FFT from the coefficients buffer directly into the provided buffer.
+-            unsafe {
+-                rfft::fft(
+-                    transmute::<*const PackedBaseField, *const u32>(poly.coeffs.data.as_ptr()),
+-                    transmute::<*mut PackedBaseField, *mut u32>(
+-                        buffer.data[i << (fft_log_size - LOG_N_LANES)
+-                            ..(i + 1) << (fft_log_size - LOG_N_LANES)]
+-                            .as_mut_ptr(),
+-                    ),
+-                    &subdomain_twiddles,
+-                    fft_log_size as usize,
+-                );
 +        // Map the pages of the destination in one call before the FFT's stores fault them in one
 +        // by one (a hint: no-op where the kernel does not support it).
 +        advise_pages(&buffer.data, true);
@@ -3354,44 +3772,41 @@ index 228c1cf6..7893195c 100644
 +        stripe: usize,
 +        dst: &mut Col<Self, BaseField>,
 +    ) {
++        Self::evaluate_stripes_into(poly, domain, twiddles, stripe, 1, dst);
++    }
++
++    fn evaluate_stripes_into(
++        poly: &CircleCoefficients<Self>,
++        domain: CircleDomain,
++        twiddles: &TwiddleTree<Self>,
++        first: usize,
++        count: usize,
++        dst: &mut Col<Self, BaseField>,
++    ) {
 +        let fft_log_size = poly.log_size();
 +        let len = 1usize << fft_log_size;
 +        assert!(domain.log_size() >= fft_log_size);
-+        assert_eq!(dst.len(), len);
++        assert!(first.checked_add(count).unwrap() <= domain.size() / len);
++        assert_eq!(dst.len(), count * len);
 +        if fft_log_size < MIN_FFT_LOG_SIZE {
-+            // Small polynomials go through the CPU path of `evaluate`, as a whole.
 +            let full = Self::evaluate(poly, domain, twiddles);
-+            Self::copy_block(&full.values, stripe * len, dst, 0, len);
++            Self::copy_block(&full.values, first * len, dst, 0, count * len);
 +            return;
 +        }
-+        // The same twiddle slice as subdomain `stripe` of `evaluate_into`.
 +        let line_twiddles = domain_line_twiddles_from_tree(domain, &twiddles.twiddles);
-+        let stripe_twiddles = vec![
-+            (0..(fft_log_size - 1))
-                 .map(|layer_i| {
--                    &twiddles[layer_i as usize]
--                        [i << (fft_log_size - 2 - layer_i)..(i + 1) << (fft_log_size - 2 - layer_i)]
-+                    &line_twiddles[layer_i as usize][stripe << (fft_log_size - 2 - layer_i)
-+                        ..(stripe + 1) << (fft_log_size - 2 - layer_i)]
-                 })
--                .collect::<Vec<_>>();
-+                .collect::<Vec<_>>(),
-+        ];
++        let stripe_twiddles = (first..first + count)
++            .map(|stripe| {
++                (0..(fft_log_size - 1))
++                    .map(|layer_i| {
++                        &line_twiddles[layer_i as usize][stripe << (fft_log_size - 2 - layer_i)
++                            ..(stripe + 1) << (fft_log_size - 2 - layer_i)]
++                    })
++                    .collect::<Vec<_>>()
++            })
++            .collect::<Vec<_>>();
 +        fft_subdomains_into(poly, dst, &stripe_twiddles);
 +    }
-
--            // FFT from the coefficients buffer directly into the provided buffer.
--            unsafe {
--                rfft::fft(
--                    transmute::<*const PackedBaseField, *const u32>(poly.coeffs.data.as_ptr()),
--                    transmute::<*mut PackedBaseField, *mut u32>(
--                        buffer.data[i << (fft_log_size - LOG_N_LANES)
--                            ..(i + 1) << (fft_log_size - LOG_N_LANES)]
--                            .as_mut_ptr(),
--                    ),
--                    &subdomain_twiddles,
--                    fft_log_size as usize,
--                );
++
 +    fn evaluate_block_into(
 +        poly: &CircleCoefficients<Self>,
 +        domain: CircleDomain,
@@ -3432,7 +3847,7 @@ index 228c1cf6..7893195c 100644
      }
 
      /// Precomputes the (doubled) twiddles for a given coset tower.
-@@ -534,6 +947,120 @@ impl PolyOps for SimdBackend {
+@@ -534,6 +959,120 @@ impl PolyOps for SimdBackend {
      }
  }
 
@@ -3553,7 +3968,7 @@ index 228c1cf6..7893195c 100644
  fn compute_small_coset_twiddles(coset: Coset) -> TwiddleTree<SimdBackend> {
      let twiddles = slow_precompute_twiddles(coset);
 
-@@ -601,6 +1128,297 @@ fn slow_eval_at_point(
+@@ -601,6 +1140,297 @@ fn slow_eval_at_point(
      fold(poly.coeffs.as_slice(), &mappings)
  }
 
@@ -3851,7 +4266,7 @@ index 228c1cf6..7893195c 100644
  #[cfg(test)]
  mod tests {
      use itertools::Itertools;
-@@ -885,3 +1703,251 @@ mod tests {
+@@ -885,3 +1715,251 @@ mod tests {
          }
      }
  }
@@ -6490,9 +6905,18 @@ index 66a11d6e..9a8b56d9 100644
      info!(proof_size_estimate = proof.size_estimate());
 
 diff --git a/crates/stwo/src/prover/pcs/mod.rs b/crates/stwo/src/prover/pcs/mod.rs
-index b10181ca..967ff750 100644
+index b10181ca..8b374bd3 100644
 --- a/crates/stwo/src/prover/pcs/mod.rs
 +++ b/crates/stwo/src/prover/pcs/mod.rs
+@@ -3,7 +3,7 @@ use std::array;
+ use hashbrown::HashMap;
+ use itertools::Itertools;
+ #[cfg(feature = "parallel")]
+-use rayon::iter::{IntoParallelRefIterator, ParallelIterator};
++use rayon::iter::{IntoParallelIterator, IntoParallelRefIterator, ParallelIterator};
+ use tracing::{Level, info, span};
+
+ use crate::core::ColumnVec;
 @@ -16,17 +16,19 @@ use crate::core::pcs::quotients::{
  };
  use crate::core::pcs::utils::prepare_preprocessed_query_positions;
@@ -6880,7 +7304,7 @@ index b10181ca..967ff750 100644
 
          // FRI decommitment phase.
          let FriDecommitResult { fri_proof, query_positions, unsorted_query_locations } =
-@@ -275,12 +522,27 @@ impl<'a, B: BackendForChannel<MC>, MC: MerkleChannel> CommitmentSchemeProver<'a,
+@@ -275,13 +522,31 @@ impl<'a, B: BackendForChannel<MC>, MC: MerkleChannel> CommitmentSchemeProver<'a,
                  })
                  .collect::<Vec<_>>(),
          );
@@ -6891,25 +7315,34 @@ index b10181ca..967ff750 100644
 +        }
 +        self.base_column_pool.release_all_idle();
          let commitments = self.roots();
+-        let (queried_values, decommitments, aux): (Vec<_>, Vec<_>, Vec<_>) = self
+-            .trees
+-            .as_ref()
+-            .zip_eq(query_positions_tree)
+-            .map(|(tree, query_positions)| tree.decommit(query_positions))
+-            .0
 +        let twiddles = self.twiddles;
 +        let pool: &BaseColumnPool<B> = &self.base_column_pool;
-         let (queried_values, decommitments, aux): (Vec<_>, Vec<_>, Vec<_>) = self
-             .trees
-             .as_ref()
-             .zip_eq(query_positions_tree)
--            .map(|(tree, query_positions)| tree.decommit(query_positions))
-+            .map(|(tree, query_positions)| {
-+                tree.decommit(
-+                    query_positions,
-+                    twiddles,
-+                    pool,
-+                    self.config.fri_params.log_blowup_factor,
-+                )
-+            })
-             .0
++        let log_blowup_factor = self.config.fri_params.log_blowup_factor;
++        let trees = self.trees.as_ref().zip_eq(query_positions_tree).0;
++        let decommit_tree =
++            |(tree, query_positions): (&MaybeOwned<'_, CommitmentTreeProver<B, MC>>, &[usize])| {
++                tree.decommit(query_positions, twiddles, pool, log_blowup_factor)
++            };
++        // Rayon preserves tree order. Bound concurrent scratch for large trees.
++        #[cfg(feature = "parallel")]
++        let decommitted: Vec<_> = if lifting_log_size <= ALL_TREES_DECOMMIT_MAX_LOG_SIZE {
++            trees.into_par_iter().map(decommit_tree).collect()
++        } else {
++            map_in_pairs(trees, decommit_tree)
++        };
++        #[cfg(not(feature = "parallel"))]
++        let decommitted: Vec<_> = map_in_pairs(trees, decommit_tree);
++        let (queried_values, decommitments, aux): (Vec<_>, Vec<_>, Vec<_>) = decommitted
              .into_iter()
              .map(|(v, x)| (v, x.decommitment, x.aux))
-@@ -290,12 +552,19 @@ impl<'a, B: BackendForChannel<MC>, MC: MerkleChannel> CommitmentSchemeProver<'a,
+             .multiunzip();
+@@ -290,12 +555,19 @@ impl<'a, B: BackendForChannel<MC>, MC: MerkleChannel> CommitmentSchemeProver<'a,
          for tree in &mut self.trees.0 {
              if let MaybeOwned::Owned(tree) = tree {
                  for poly in tree.polynomials.drain(..) {
@@ -6930,7 +7363,40 @@ index b10181ca..967ff750 100644
          ExtendedCommitmentSchemeProof {
              proof: CommitmentSchemeProof {
                  commitments,
-@@ -327,7 +596,11 @@ impl<B: BackendForChannel<MC>, MC: MerkleChannel> TreeBuilder<'_, '_, B, MC> {
+@@ -315,6 +587,32 @@ impl<'a, B: BackendForChannel<MC>, MC: MerkleChannel> CommitmentSchemeProver<'a,
+     }
+ }
+
++#[cfg(feature = "parallel")]
++const ALL_TREES_DECOMMIT_MAX_LOG_SIZE: u32 = 23;
++
++/// Maps adjacent tree openings together, preserving order and finishing each pair before starting
++/// the next. A pair can retain both trees' scratch and cold-cache plans until its nested work
++/// joins.
++fn map_in_pairs<T: Send, R: Send>(
++    items: impl IntoIterator<Item = T>,
++    f: impl Fn(T) -> R + Sync,
++) -> Vec<R> {
++    let mut items = items.into_iter();
++    let mut results = Vec::with_capacity(items.size_hint().0);
++    while let Some(first) = items.next() {
++        let Some(second) = items.next() else {
++            results.push(f(first));
++            break;
++        };
++        #[cfg(feature = "parallel")]
++        let (first, second) = rayon::join(|| f(first), || f(second));
++        #[cfg(not(feature = "parallel"))]
++        let (first, second) = (f(first), f(second));
++        results.extend([first, second]);
++    }
++    results
++}
++
+ /// Helper struct for aggregating polynomials and evaluations for a commitment tree.
+ pub struct TreeBuilder<'a, 'b, B: BackendForChannel<MC>, MC: MerkleChannel> {
+     tree_index: usize,
+@@ -327,7 +625,11 @@ impl<B: BackendForChannel<MC>, MC: MerkleChannel> TreeBuilder<'_, '_, B, MC> {
          columns: Vec<CircleEvaluation<B, BaseField, BitReversedOrder>>,
      ) -> TreeSubspan {
          let span = span!(Level::INFO, "Interpolation for commitment").entered();
@@ -6943,7 +7409,7 @@ index b10181ca..967ff750 100644
          span.exit();
 
          self.extend_polys(polys)
-@@ -365,12 +638,100 @@ impl<B: BackendForChannel<MC>, MC: MerkleChannel> CommitmentTreeProver<B, MC> {
+@@ -365,12 +667,100 @@ impl<B: BackendForChannel<MC>, MC: MerkleChannel> CommitmentTreeProver<B, MC> {
          lifting_log_size: u32,
          base_column_pool: &BaseColumnPool<B>,
      ) -> Self {
@@ -7045,7 +7511,7 @@ index b10181ca..967ff750 100644
              base_column_pool,
          );
          span.exit();
-@@ -385,6 +746,221 @@ impl<B: BackendForChannel<MC>, MC: MerkleChannel> CommitmentTreeProver<B, MC> {
+@@ -385,6 +775,228 @@ impl<B: BackendForChannel<MC>, MC: MerkleChannel> CommitmentTreeProver<B, MC> {
          CommitmentTreeProver { polynomials, commitment: tree }
      }
 
@@ -7070,11 +7536,17 @@ index b10181ca..967ff750 100644
 +        // The witness and interaction writers leave freed temporaries in glibc's arenas: hand
 +        // them back before the scratch of the commitment is taken.
 +        crate::prover::backend::simd::column::trim_heap();
-+        // Each stripe is committed as `2^sub` blocks, so that the scratch of every column is a
-+        // block, not a stripe. The tree is the same: its leaves are rows.
-+        let sub = 1u32.min(polynomials.iter().map(|poly| poly.log_size()).min().unwrap() - 4);
-+        let n_stripes = 1usize << (log_blowup_factor + sub);
-+        let stripe_lifting_log_size = lifting_log_size - log_blowup_factor - sub;
++        // A whole stripe avoids refolding every coefficient for each half. Commit two
++        // adjacent stripes as one subtree when their combined scratch fits in 256 MiB.
++        // Only coefficient-backed trees can discard both stripes after hashing.
++        let stripe_bytes: usize = polynomials
++            .iter()
++            .map(|poly| size_of::<BaseField>() << poly.log_size())
++            .sum();
++        let pair = u32::from(keep_coef && stripe_bytes <= 128 << 20);
++        let sub = u32::from(stripe_bytes > 1 << 30 && polynomials.iter().all(|p| p.log_size() > 4));
++        let n_stripes = 1usize << (log_blowup_factor + sub - pair);
++        let stripe_lifting_log_size = lifting_log_size - log_blowup_factor - sub + pair;
 +        let domains = polynomials
 +            .iter()
 +            .map(|poly| CanonicCoset::new(poly.log_size() + log_blowup_factor).circle_domain())
@@ -7111,10 +7583,9 @@ index b10181ca..967ff750 100644
 +                }
 +            })
 +            .collect_vec();
-+        let mut scratch = polynomials
-+            .iter()
-+            .map(|poly| base_column_pool.take_or_alloc(poly.log_size() - sub))
-+            .collect_vec();
++        let mut scratch = crate::parallel_iter!(&polynomials)
++            .map(|poly| base_column_pool.take_or_alloc(poly.log_size() - sub + pair))
++            .collect::<Vec<_>>();
 +        let mut coeffs = polynomials.into_iter().map(Some).collect_vec();
 +
 +        // Stripe 0, the only one a prefix column keeps, last and in place.
@@ -7141,9 +7612,11 @@ index b10181ca..967ff750 100644
 +                &mut Col<B, BaseField>,
 +            )| {
 +                let poly = poly.as_ref().unwrap();
-+                let len = 1usize << (poly.log_size() - sub);
++                let len = 1usize << (poly.log_size() - sub + pair);
 +                if !prefix {
 +                    B::copy_block(eval, stripe * len, column, 0, len);
++                } else if pair == 1 {
++                    B::evaluate_stripes_into(poly, domain, twiddles, stripe * 2, 2, column);
 +                } else if keep_coef {
 +                    B::evaluate_block_into(
 +                        poly,
@@ -7215,8 +7688,8 @@ index b10181ca..967ff750 100644
 +            }
 +        }
 +        for (&log_size, column) in log_sizes.iter().zip(scratch) {
-+            if column.len() == 1 << (log_size - sub) {
-+                base_column_pool.give_back(log_size - sub, column);
++            if column.len() == 1 << (log_size - sub + pair) {
++                base_column_pool.give_back(log_size - sub + pair, column);
 +            }
 +        }
 +        base_column_pool.release_all_idle();
@@ -7267,7 +7740,7 @@ index b10181ca..967ff750 100644
      /// Decommits the merkle tree on the given query positions.
      /// Returns the values at the queried positions and the decommitment.
      /// The queries are given as a mapping from the log size of the layer size to the queried
-@@ -392,10 +968,187 @@ impl<B: BackendForChannel<MC>, MC: MerkleChannel> CommitmentTreeProver<B, MC> {
+@@ -392,10 +1004,187 @@ impl<B: BackendForChannel<MC>, MC: MerkleChannel> CommitmentTreeProver<B, MC> {
      fn decommit(
          &self,
          queries: &[usize],
@@ -7455,7 +7928,7 @@ index b10181ca..967ff750 100644
  }
 
  fn print_column_size_histogram<B: BackendForChannel<MC>, MC: MerkleChannel>(
-@@ -411,3 +1164,57 @@ fn print_column_size_histogram<B: BackendForChannel<MC>, MC: MerkleChannel>(
+@@ -411,3 +1200,69 @@ fn print_column_size_histogram<B: BackendForChannel<MC>, MC: MerkleChannel>(
          info!("Log size {log_size}: {count}");
      }
  }
@@ -7498,6 +7971,18 @@ index b10181ca..967ff750 100644
 +            LIFTING,
 +            &simd_pool,
 +        );
++        // A coefficient-backed commitment evaluates adjacent stripes together.
++        // Include a small full-domain column to cover copying both halves too.
++        let paired = CommitmentTreeProver::<SimdBackend, Blake2sMerkleChannel>::new_ex(
++            columns.iter().map(|c| CircleCoefficients::new(c.iter().copied().collect())).collect(),
++            BLOWUP,
++            &simd_twiddles,
++            false,
++            LIFTING,
++            &simd_pool,
++            true,
++        );
++        assert_eq!(paired.commitment.root(), cpu.commitment.root());
 +        assert!(simd.is_striped());
 +        assert_eq!(simd.commitment.root(), cpu.commitment.root());
 +        for queries in [vec![0, 1, 17, 1023, 4095, 8191], vec![2, 31, 1024, 4096, 8190]] {
@@ -7704,7 +8189,7 @@ index d2dc61ef..190dab28 100644
  mod tests {
      use itertools::Itertools;
 diff --git a/crates/stwo/src/prover/poly/circle/ops.rs b/crates/stwo/src/prover/poly/circle/ops.rs
-index 26d458f6..2d8b2f2b 100644
+index 26d458f6..191adf80 100644
 --- a/crates/stwo/src/prover/poly/circle/ops.rs
 +++ b/crates/stwo/src/prover/poly/circle/ops.rs
 @@ -39,6 +39,30 @@ pub trait PolyOps: ColumnOps<BaseField> + ColumnOps<SecureField> + Sized {
@@ -7786,7 +8271,7 @@ index 26d458f6..2d8b2f2b 100644
      /// Evaluates a polynomial, represented by it's evaluations, at a point using folding.
      /// Used by the [`CircleEvaluation::eval_at_point_by_folding()`] function.
      fn eval_at_point_by_folding(
-@@ -97,6 +155,64 @@ pub trait PolyOps: ColumnOps<BaseField> + ColumnOps<SecureField> + Sized {
+@@ -97,6 +155,82 @@ pub trait PolyOps: ColumnOps<BaseField> + ColumnOps<SecureField> + Sized {
          twiddles: &TwiddleTree<Self>,
      ) -> CircleEvaluation<Self, BaseField, BitReversedOrder>;
 
@@ -7821,6 +8306,24 @@ index 26d458f6..2d8b2f2b 100644
 +        unimplemented!("striped extension is not supported by this backend")
 +    }
 +
++    /// Write consecutive full stripes into one contiguous commitment buffer.
++    fn evaluate_stripes_into(
++        poly: &CircleCoefficients<Self>,
++        domain: CircleDomain,
++        twiddles: &TwiddleTree<Self>,
++        first: usize,
++        count: usize,
++        dst: &mut Col<Self, BaseField>,
++    ) {
++        use crate::prover::backend::Column;
++        let len = 1usize << poly.log_size();
++        let mut stripe = Col::<Self, BaseField>::zeros(len);
++        for k in 0..count {
++            Self::evaluate_stripe_into(poly, domain, twiddles, first + k, &mut stripe);
++            Self::copy_block(&stripe, 0, dst, k * len, len);
++        }
++    }
++
 +    /// Writes block `block` of [`Self::evaluate`]'s output on `domain`, of `2^log_block` rows
 +    /// (at most the size of `poly`), into `dst`: the evaluation on that subdomain.
 +    fn evaluate_block_into(
@@ -7851,7 +8354,7 @@ index 26d458f6..2d8b2f2b 100644
      /// Evaluates the polynomial at all points in the domain, writing results into the provided
      /// buffer instead of allocating a new one. The buffer must have size `domain.size()`.
      fn evaluate_into(
-@@ -116,14 +232,19 @@ pub trait PolyOps: ColumnOps<BaseField> + ColumnOps<SecureField> + Sized {
+@@ -116,14 +250,19 @@ pub trait PolyOps: ColumnOps<BaseField> + ColumnOps<SecureField> + Sized {
      where
          Self: crate::prover::backend::Backend,
      {
@@ -7877,7 +8380,7 @@ index 26d458f6..2d8b2f2b 100644
 
          #[cfg(feature = "parallel")]
          let iter = polynomials.into_par_iter().zip(buffers.into_par_iter());
-@@ -142,6 +263,12 @@ pub trait PolyOps: ColumnOps<BaseField> + ColumnOps<SecureField> + Sized {
+@@ -142,6 +281,12 @@ pub trait PolyOps: ColumnOps<BaseField> + ColumnOps<SecureField> + Sized {
      /// Precomputes twiddles for a given coset.
      fn precompute_twiddles(coset: Coset) -> TwiddleTree<Self>;
 
