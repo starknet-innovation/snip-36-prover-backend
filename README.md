@@ -37,7 +37,7 @@ The project is a **Rust workspace** with a unified CLI (`snip36`) and web backen
 
 ## Prerequisites
 
-- **Rust** — stable (for workspace crates) + `nightly-2026-01-15` (only for `snip36 setup` source builds of the external proving stack)
+- **Rust** — stable (for workspace crates) + `nightly-2026-11-30` (only for `snip36 setup` source builds of the external proving stack)
 - **Python 3.12** (not 3.13+) — for the `cairo-compile` venv
 - **scarb** — `2.15.0` / Cairo `2.15.0` (the versions pinned in daily E2E)
 - **sncast** (Starknet Foundry) — `0.60.0` in daily E2E; used for contract deployment and invocation
@@ -58,6 +58,14 @@ older image tags from before that switch may be amd64-only.
 > **macOS note:** release assets downloaded with a browser (rather than
 > `curl` / `download-deps.sh`) carry the Gatekeeper quarantine attribute.
 > Clear it with `xattr -dr com.apple.quarantine <path>`.
+
+## Breaking change in source builds
+
+Use `snip36 setup` to rebuild the runner for SHARP 8.0.2 RC1
+(`9ec459a7`, Cairo VM 4.0.2). The proof parameters changed. Use a matching
+verifier and regenerate proofs. The standalone `proving-utils` binary still
+uses `nightly-2026-01-15`. Prebuilt setup uses the previous stack in `deps-v16`
+until the matching dependency bundle is published and pinned.
 
 ## v1.4.2 low-memory V2 release
 
@@ -419,7 +427,7 @@ snip-36-prover-backend/
 
 ## Key Dependencies
 
-- [starkware-libs/sequencer](https://github.com/starkware-libs/sequencer) @ `main-v0.14.4` / `148de4452` — Virtual OS transaction prover (`starknet_transaction_prover`); program hash `0x1c7be3225dfb33359b3ba9ffbe1542b7da27879b6d89f47b967e512463fd324`
+- [starkware-libs/sequencer](https://github.com/starkware-libs/sequencer) @ `main-v0.14.4` / `1e9fb7a3c` — Virtual OS transaction prover (`starknet_transaction_prover`); program hash `0x1c7be3225dfb33359b3ba9ffbe1542b7da27879b6d89f47b967e512463fd324`
 - [starkware-libs/proving-utils](https://github.com/starkware-libs/proving-utils) @ `0a97f45` — stwo-run-and-prove binary
 - [starkware-libs/stwo](https://github.com/starkware-libs/stwo) crate `2.2.0` @ `5ea05973` (via the pinned proving-utils lockfile) — Circle STARK prover
 - [starknet-rust-crypto](https://crates.io/crates/starknet-rust-crypto) @ `0.19.1` — Poseidon hash, ECDSA signing
