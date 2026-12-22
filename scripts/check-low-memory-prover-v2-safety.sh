@@ -13,6 +13,8 @@ ARGS=(--manifest-path "$PROVING/Cargo.toml" --target-dir "$TARGET")
 "${CARGO[@]}" test "${ARGS[@]}" -p stwo --features prover --release --lib
 "${CARGO[@]}" test "${ARGS[@]}" -p stwo --features prover --doc Vectorized
 "${CARGO[@]}" test "${ARGS[@]}" -p stwo-constraint-framework --features prover,parallel --release --lib
+"${CARGO[@]}" test "${ARGS[@]}" -p circuit-prover --release --lib xor_row_tests
+"${CARGO[@]}" test "${ARGS[@]}" -p circuit-prover --release --lib compact_xor_tests
 "${CARGO[@]}" check "${ARGS[@]}" -p stwo-examples --features parallel
 if [ "${SNIP36_MIRI:-0}" = 1 ]; then
   "${CARGO[@]}" miri test "${ARGS[@]}" -p stwo --features prover --lib column::safety_review_tests

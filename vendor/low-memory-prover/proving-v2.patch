@@ -87,6 +87,2144 @@ index 386cf120..f0d2315d 100644
      let circuit_hash = compute_circuit_hash(
          &component_log_sizes,
          pcs_config.fri_params.log_blowup_factor,
+diff --git a/crates/circuit_prover/src/witness/components/blake_g_gate.rs b/crates/circuit_prover/src/witness/components/blake_g_gate.rs
+index 07987701..76493bf7 100644
+--- a/crates/circuit_prover/src/witness/components/blake_g_gate.rs
++++ b/crates/circuit_prover/src/witness/components/blake_g_gate.rs
+@@ -169,40 +169,42 @@ pub fn write_trace(
+     .map(|col| Col::<SimdBackend, M31>::from_iter(col.iter().map(|&x| M31::from(x))).data)
+     .collect_vec();
+
+-    let (trace, lookup_data, sub_component_inputs) =
+-        write_trace_simd(packed_inputs, preprocessed_columns);
+-    for inputs in sub_component_inputs.verify_bitwise_xor_8 {
+-        verify_bitwise_xor_8_state.add_packed_inputs(&inputs, 0);
+-    }
+-    for inputs in sub_component_inputs.verify_bitwise_xor_8_b {
+-        verify_bitwise_xor_8_state.add_packed_inputs(&inputs, 1);
+-    }
+-    for inputs in sub_component_inputs.verify_bitwise_xor_12 {
+-        verify_bitwise_xor_12_state.add_packed_inputs(&inputs, 0);
+-    }
+-    for inputs in sub_component_inputs.verify_bitwise_xor_4 {
+-        verify_bitwise_xor_4_state.add_packed_inputs(&inputs, 0);
+-    }
+-    for inputs in sub_component_inputs.verify_bitwise_xor_9 {
+-        verify_bitwise_xor_9_state.add_packed_inputs(&inputs, 0);
+-    }
+-    for inputs in sub_component_inputs.verify_bitwise_xor_7 {
+-        verify_bitwise_xor_7_state.add_packed_inputs(&inputs, 0);
+-    }
++    let (trace, lookup_data) = write_trace_simd(packed_inputs, preprocessed_columns);
++    XorLookup::count(
++        &[
++            &lookup_data.verify_bitwise_xor_8_0,
++            &lookup_data.verify_bitwise_xor_8_1,
++            &lookup_data.verify_bitwise_xor_8_2,
++            &lookup_data.verify_bitwise_xor_8_3,
++            &lookup_data.verify_bitwise_xor_8_4,
++            &lookup_data.verify_bitwise_xor_8_5,
++        ],
++        |input| verify_bitwise_xor_8_state.add_input(input, 0),
++    );
++    XorLookup::count(
++        &[&lookup_data.verify_bitwise_xor_8_b_0, &lookup_data.verify_bitwise_xor_8_b_1],
++        |input| verify_bitwise_xor_8_state.add_input(input, 1),
++    );
++    XorLookup::count(
++        &[&lookup_data.verify_bitwise_xor_12_0, &lookup_data.verify_bitwise_xor_12_1],
++        |input| verify_bitwise_xor_12_state.add_input(input),
++    );
++    XorLookup::count(
++        &[&lookup_data.verify_bitwise_xor_4_0, &lookup_data.verify_bitwise_xor_4_1],
++        |input| verify_bitwise_xor_4_state.add_input(input, 0),
++    );
++    XorLookup::count(
++        &[&lookup_data.verify_bitwise_xor_9_0, &lookup_data.verify_bitwise_xor_9_1],
++        |input| verify_bitwise_xor_9_state.add_input(input, 0),
++    );
++    XorLookup::count(
++        &[&lookup_data.verify_bitwise_xor_7_0, &lookup_data.verify_bitwise_xor_7_1],
++        |input| verify_bitwise_xor_7_state.add_input(input, 0),
++    );
+
+     (trace, Claim { log_size }, InteractionClaimGenerator { log_size, lookup_data })
+ }
+
+-#[derive(Uninitialized, IterMut, ParIterMut)]
+-struct SubComponentInputs {
+-    verify_bitwise_xor_8: [Vec<verify_bitwise_xor_8::PackedInputType>; 6],
+-    verify_bitwise_xor_8_b: [Vec<verify_bitwise_xor_8::PackedInputType>; 2],
+-    verify_bitwise_xor_12: [Vec<verify_bitwise_xor_12::PackedInputType>; 2],
+-    verify_bitwise_xor_4: [Vec<verify_bitwise_xor_4::PackedInputType>; 2],
+-    verify_bitwise_xor_9: [Vec<verify_bitwise_xor_9::PackedInputType>; 2],
+-    verify_bitwise_xor_7: [Vec<verify_bitwise_xor_7::PackedInputType>; 2],
+-}
+-
+ #[allow(clippy::useless_conversion)]
+ #[allow(unused_variables)]
+ #[allow(clippy::double_parens)]
+@@ -210,29 +212,21 @@ struct SubComponentInputs {
+ fn write_trace_simd(
+     inputs: Vec<PackedInputType>,
+     preprocessed_columns: Vec<Vec<PackedM31>>,
+-) -> (ComponentTrace<N_TRACE_COLUMNS>, LookupData, SubComponentInputs) {
++) -> (ComponentTrace<N_TRACE_COLUMNS>, LookupData) {
+     let log_n_packed_rows = inputs.len().ilog2();
+     let log_size = log_n_packed_rows + LOG_N_LANES;
+-    let (mut trace, mut lookup_data, mut sub_component_inputs) = unsafe {
++    let (mut trace, mut lookup_data) = unsafe {
+         (
+             ComponentTrace::<N_TRACE_COLUMNS>::uninitialized(log_size),
+             LookupData::uninitialized(log_n_packed_rows),
+-            SubComponentInputs::uninitialized(log_n_packed_rows),
+         )
+     };
+
+-    let M31_112558620 = PackedM31::broadcast(M31::from(112558620));
+     let M31_128 = PackedM31::broadcast(M31::from(128));
+     let M31_16 = PackedM31::broadcast(M31::from(16));
+     let M31_256 = PackedM31::broadcast(M31::from(256));
+-    let M31_378353459 = PackedM31::broadcast(M31::from(378353459));
+     let M31_4096 = PackedM31::broadcast(M31::from(4096));
+-    let M31_45448144 = PackedM31::broadcast(M31::from(45448144));
+     let M31_512 = PackedM31::broadcast(M31::from(512));
+-    let M31_521092554 = PackedM31::broadcast(M31::from(521092554));
+-    let M31_62225763 = PackedM31::broadcast(M31::from(62225763));
+-    let M31_648362599 = PackedM31::broadcast(M31::from(648362599));
+-    let M31_95781001 = PackedM31::broadcast(M31::from(95781001));
+     let UInt16_12 = PackedUInt16::broadcast(UInt16::from(12));
+     let UInt16_7 = PackedUInt16::broadcast(UInt16::from(7));
+     let UInt16_8 = PackedUInt16::broadcast(UInt16::from(8));
+@@ -252,624 +246,519 @@ fn write_trace_simd(
+         blake_g_gate_multiplicity,
+     ]: [Vec<PackedM31>; 11] = preprocessed_columns.try_into().unwrap();
+
+-    (
+-        trace.par_iter_mut(),
+-        lookup_data.par_iter_mut(),
+-        sub_component_inputs.par_iter_mut(),
+-        inputs.into_par_iter(),
+-    )
++    (trace.par_iter_mut(), lookup_data.par_iter_mut(), inputs.into_par_iter())
+         .into_par_iter()
+         .enumerate()
+-        .for_each(
+-            |(row_index, (row, lookup_data, sub_component_inputs, blake_g_gate_input))| {
+-                let blake_g_gate_input_addr_a = blake_g_gate_input_addr_a[row_index];
+-                let blake_g_gate_input_addr_b = blake_g_gate_input_addr_b[row_index];
+-                let blake_g_gate_input_addr_c = blake_g_gate_input_addr_c[row_index];
+-                let blake_g_gate_input_addr_d = blake_g_gate_input_addr_d[row_index];
+-                let blake_g_gate_input_addr_f0 = blake_g_gate_input_addr_f0[row_index];
+-                let blake_g_gate_input_addr_f1 = blake_g_gate_input_addr_f1[row_index];
+-                let blake_g_gate_output_addr_a = blake_g_gate_output_addr_a[row_index];
+-                let blake_g_gate_output_addr_b = blake_g_gate_output_addr_b[row_index];
+-                let blake_g_gate_output_addr_c = blake_g_gate_output_addr_c[row_index];
+-                let blake_g_gate_output_addr_d = blake_g_gate_output_addr_d[row_index];
+-                let blake_g_gate_multiplicity = blake_g_gate_multiplicity[row_index];
+-                let input_a_limb_0_col0 = blake_g_gate_input[0].low().as_m31();
+-                *row[0] = input_a_limb_0_col0;
+-                let input_a_limb_1_col1 = blake_g_gate_input[0].high().as_m31();
+-                *row[1] = input_a_limb_1_col1;
+-                let input_b_limb_0_col2 = blake_g_gate_input[1].low().as_m31();
+-                *row[2] = input_b_limb_0_col2;
+-                let input_b_limb_1_col3 = blake_g_gate_input[1].high().as_m31();
+-                *row[3] = input_b_limb_1_col3;
+-                let input_c_limb_0_col4 = blake_g_gate_input[2].low().as_m31();
+-                *row[4] = input_c_limb_0_col4;
+-                let input_c_limb_1_col5 = blake_g_gate_input[2].high().as_m31();
+-                *row[5] = input_c_limb_1_col5;
+-                let input_d_limb_0_col6 = blake_g_gate_input[3].low().as_m31();
+-                *row[6] = input_d_limb_0_col6;
+-                let input_d_limb_1_col7 = blake_g_gate_input[3].high().as_m31();
+-                *row[7] = input_d_limb_1_col7;
+-                let input_f0_limb_0_col8 = blake_g_gate_input[4].low().as_m31();
+-                *row[8] = input_f0_limb_0_col8;
+-                let input_f0_limb_1_col9 = blake_g_gate_input[4].high().as_m31();
+-                *row[9] = input_f0_limb_1_col9;
+-                let input_f1_limb_0_col10 = blake_g_gate_input[5].low().as_m31();
+-                *row[10] = input_f1_limb_0_col10;
+-                let input_f1_limb_1_col11 = blake_g_gate_input[5].high().as_m31();
+-                *row[11] = input_f1_limb_1_col11;
+-                let input_a_tag_limb_0_col12 = blake_g_gate_input[6].low().as_m31();
+-                *row[12] = input_a_tag_limb_0_col12;
+-                let input_a_tag_limb_1_col13 = blake_g_gate_input[6].high().as_m31();
+-                *row[13] = input_a_tag_limb_1_col13;
+-                let input_b_tag_limb_0_col14 = blake_g_gate_input[7].low().as_m31();
+-                *row[14] = input_b_tag_limb_0_col14;
+-                let input_b_tag_limb_1_col15 = blake_g_gate_input[7].high().as_m31();
+-                *row[15] = input_b_tag_limb_1_col15;
+-                let input_c_tag_limb_0_col16 = blake_g_gate_input[8].low().as_m31();
+-                *row[16] = input_c_tag_limb_0_col16;
+-                let input_c_tag_limb_1_col17 = blake_g_gate_input[8].high().as_m31();
+-                *row[17] = input_c_tag_limb_1_col17;
+-                let input_d_tag_limb_0_col18 = blake_g_gate_input[9].low().as_m31();
+-                *row[18] = input_d_tag_limb_0_col18;
+-                let input_d_tag_limb_1_col19 = blake_g_gate_input[9].high().as_m31();
+-                *row[19] = input_d_tag_limb_1_col19;
+-
+-                // Triple Sum 32.
+-
+-                let triple_sum32_res_tmp_754f3_0 =
+-                    (((blake_g_gate_input[0]) + (blake_g_gate_input[1])) + (blake_g_gate_input[4]));
+-                let triple_sum32_res_limb_0_col20 = triple_sum32_res_tmp_754f3_0.low().as_m31();
+-                *row[20] = triple_sum32_res_limb_0_col20;
+-                let triple_sum32_res_limb_1_col21 = triple_sum32_res_tmp_754f3_0.high().as_m31();
+-                *row[21] = triple_sum32_res_limb_1_col21;
+-                let triple_sum_32_output_tmp_754f3_3 = triple_sum32_res_tmp_754f3_0;
+-
+-                // Xor Rot 32 R 16.
+-
+-                // Split 16 Low Part Size 8.
+-
+-                let ms_8_bits_tmp_754f3_4 =
+-                    ((triple_sum_32_output_tmp_754f3_3.low()) >> (UInt16_8));
+-                let ms_8_bits_col22 = ms_8_bits_tmp_754f3_4.as_m31();
+-                *row[22] = ms_8_bits_col22;
+-                let split_16_low_part_size_8_output_tmp_754f3_5 = [
+-                    ((triple_sum32_res_limb_0_col20) - ((ms_8_bits_col22) * (M31_256))),
+-                    ms_8_bits_col22,
+-                ];
+-
+-                // Split 16 Low Part Size 8.
+-
+-                let ms_8_bits_tmp_754f3_6 =
+-                    ((triple_sum_32_output_tmp_754f3_3.high()) >> (UInt16_8));
+-                let ms_8_bits_col23 = ms_8_bits_tmp_754f3_6.as_m31();
+-                *row[23] = ms_8_bits_col23;
+-                let split_16_low_part_size_8_output_tmp_754f3_7 = [
+-                    ((triple_sum32_res_limb_1_col21) - ((ms_8_bits_col23) * (M31_256))),
+-                    ms_8_bits_col23,
+-                ];
+-
+-                // Split 16 Low Part Size 8.
+-
+-                let ms_8_bits_tmp_754f3_8 = ((blake_g_gate_input[3].low()) >> (UInt16_8));
+-                let ms_8_bits_col24 = ms_8_bits_tmp_754f3_8.as_m31();
+-                *row[24] = ms_8_bits_col24;
+-                let split_16_low_part_size_8_output_tmp_754f3_9 =
+-                    [((input_d_limb_0_col6) - ((ms_8_bits_col24) * (M31_256))), ms_8_bits_col24];
+-
+-                // Split 16 Low Part Size 8.
+-
+-                let ms_8_bits_tmp_754f3_10 = ((blake_g_gate_input[3].high()) >> (UInt16_8));
+-                let ms_8_bits_col25 = ms_8_bits_tmp_754f3_10.as_m31();
+-                *row[25] = ms_8_bits_col25;
+-                let split_16_low_part_size_8_output_tmp_754f3_11 =
+-                    [((input_d_limb_1_col7) - ((ms_8_bits_col25) * (M31_256))), ms_8_bits_col25];
+-
+-                // Bitwise Xor Num Bits 8.
+-
+-                let xor_tmp_754f3_12 =
+-                    ((PackedUInt16::from_m31(split_16_low_part_size_8_output_tmp_754f3_5[0]))
+-                        ^ (PackedUInt16::from_m31(split_16_low_part_size_8_output_tmp_754f3_9[0])));
+-                let xor_col26 = xor_tmp_754f3_12.as_m31();
+-                *row[26] = xor_col26;
+-                *sub_component_inputs.verify_bitwise_xor_8[0] = [
+-                    split_16_low_part_size_8_output_tmp_754f3_5[0],
+-                    split_16_low_part_size_8_output_tmp_754f3_9[0],
+-                    xor_col26,
+-                ];
+-                *lookup_data.verify_bitwise_xor_8_0 = [
+-                    M31_112558620,
++        .for_each(|(row_index, (row, lookup_data, blake_g_gate_input))| {
++            let blake_g_gate_input_addr_a = blake_g_gate_input_addr_a[row_index];
++            let blake_g_gate_input_addr_b = blake_g_gate_input_addr_b[row_index];
++            let blake_g_gate_input_addr_c = blake_g_gate_input_addr_c[row_index];
++            let blake_g_gate_input_addr_d = blake_g_gate_input_addr_d[row_index];
++            let blake_g_gate_input_addr_f0 = blake_g_gate_input_addr_f0[row_index];
++            let blake_g_gate_input_addr_f1 = blake_g_gate_input_addr_f1[row_index];
++            let blake_g_gate_output_addr_a = blake_g_gate_output_addr_a[row_index];
++            let blake_g_gate_output_addr_b = blake_g_gate_output_addr_b[row_index];
++            let blake_g_gate_output_addr_c = blake_g_gate_output_addr_c[row_index];
++            let blake_g_gate_output_addr_d = blake_g_gate_output_addr_d[row_index];
++            let blake_g_gate_multiplicity = blake_g_gate_multiplicity[row_index];
++            let input_a_limb_0_col0 = blake_g_gate_input[0].low().as_m31();
++            *row[0] = input_a_limb_0_col0;
++            let input_a_limb_1_col1 = blake_g_gate_input[0].high().as_m31();
++            *row[1] = input_a_limb_1_col1;
++            let input_b_limb_0_col2 = blake_g_gate_input[1].low().as_m31();
++            *row[2] = input_b_limb_0_col2;
++            let input_b_limb_1_col3 = blake_g_gate_input[1].high().as_m31();
++            *row[3] = input_b_limb_1_col3;
++            let input_c_limb_0_col4 = blake_g_gate_input[2].low().as_m31();
++            *row[4] = input_c_limb_0_col4;
++            let input_c_limb_1_col5 = blake_g_gate_input[2].high().as_m31();
++            *row[5] = input_c_limb_1_col5;
++            let input_d_limb_0_col6 = blake_g_gate_input[3].low().as_m31();
++            *row[6] = input_d_limb_0_col6;
++            let input_d_limb_1_col7 = blake_g_gate_input[3].high().as_m31();
++            *row[7] = input_d_limb_1_col7;
++            let input_f0_limb_0_col8 = blake_g_gate_input[4].low().as_m31();
++            *row[8] = input_f0_limb_0_col8;
++            let input_f0_limb_1_col9 = blake_g_gate_input[4].high().as_m31();
++            *row[9] = input_f0_limb_1_col9;
++            let input_f1_limb_0_col10 = blake_g_gate_input[5].low().as_m31();
++            *row[10] = input_f1_limb_0_col10;
++            let input_f1_limb_1_col11 = blake_g_gate_input[5].high().as_m31();
++            *row[11] = input_f1_limb_1_col11;
++            let input_a_tag_limb_0_col12 = blake_g_gate_input[6].low().as_m31();
++            *row[12] = input_a_tag_limb_0_col12;
++            let input_a_tag_limb_1_col13 = blake_g_gate_input[6].high().as_m31();
++            *row[13] = input_a_tag_limb_1_col13;
++            let input_b_tag_limb_0_col14 = blake_g_gate_input[7].low().as_m31();
++            *row[14] = input_b_tag_limb_0_col14;
++            let input_b_tag_limb_1_col15 = blake_g_gate_input[7].high().as_m31();
++            *row[15] = input_b_tag_limb_1_col15;
++            let input_c_tag_limb_0_col16 = blake_g_gate_input[8].low().as_m31();
++            *row[16] = input_c_tag_limb_0_col16;
++            let input_c_tag_limb_1_col17 = blake_g_gate_input[8].high().as_m31();
++            *row[17] = input_c_tag_limb_1_col17;
++            let input_d_tag_limb_0_col18 = blake_g_gate_input[9].low().as_m31();
++            *row[18] = input_d_tag_limb_0_col18;
++            let input_d_tag_limb_1_col19 = blake_g_gate_input[9].high().as_m31();
++            *row[19] = input_d_tag_limb_1_col19;
++
++            // Triple Sum 32.
++
++            let triple_sum32_res_tmp_754f3_0 =
++                (((blake_g_gate_input[0]) + (blake_g_gate_input[1])) + (blake_g_gate_input[4]));
++            let triple_sum32_res_limb_0_col20 = triple_sum32_res_tmp_754f3_0.low().as_m31();
++            *row[20] = triple_sum32_res_limb_0_col20;
++            let triple_sum32_res_limb_1_col21 = triple_sum32_res_tmp_754f3_0.high().as_m31();
++            *row[21] = triple_sum32_res_limb_1_col21;
++            let triple_sum_32_output_tmp_754f3_3 = triple_sum32_res_tmp_754f3_0;
++
++            // Xor Rot 32 R 16.
++
++            // Split 16 Low Part Size 8.
++
++            let ms_8_bits_tmp_754f3_4 = ((triple_sum_32_output_tmp_754f3_3.low()) >> (UInt16_8));
++            let ms_8_bits_col22 = ms_8_bits_tmp_754f3_4.as_m31();
++            *row[22] = ms_8_bits_col22;
++            let split_16_low_part_size_8_output_tmp_754f3_5 = [
++                ((triple_sum32_res_limb_0_col20) - ((ms_8_bits_col22) * (M31_256))),
++                ms_8_bits_col22,
++            ];
++
++            // Split 16 Low Part Size 8.
++
++            let ms_8_bits_tmp_754f3_6 = ((triple_sum_32_output_tmp_754f3_3.high()) >> (UInt16_8));
++            let ms_8_bits_col23 = ms_8_bits_tmp_754f3_6.as_m31();
++            *row[23] = ms_8_bits_col23;
++            let split_16_low_part_size_8_output_tmp_754f3_7 = [
++                ((triple_sum32_res_limb_1_col21) - ((ms_8_bits_col23) * (M31_256))),
++                ms_8_bits_col23,
++            ];
++
++            // Split 16 Low Part Size 8.
++
++            let ms_8_bits_tmp_754f3_8 = ((blake_g_gate_input[3].low()) >> (UInt16_8));
++            let ms_8_bits_col24 = ms_8_bits_tmp_754f3_8.as_m31();
++            *row[24] = ms_8_bits_col24;
++            let split_16_low_part_size_8_output_tmp_754f3_9 =
++                [((input_d_limb_0_col6) - ((ms_8_bits_col24) * (M31_256))), ms_8_bits_col24];
++
++            // Split 16 Low Part Size 8.
++
++            let ms_8_bits_tmp_754f3_10 = ((blake_g_gate_input[3].high()) >> (UInt16_8));
++            let ms_8_bits_col25 = ms_8_bits_tmp_754f3_10.as_m31();
++            *row[25] = ms_8_bits_col25;
++            let split_16_low_part_size_8_output_tmp_754f3_11 =
++                [((input_d_limb_1_col7) - ((ms_8_bits_col25) * (M31_256))), ms_8_bits_col25];
++
++            // Bitwise Xor Num Bits 8.
++
++            let xor_tmp_754f3_12 =
++                ((PackedUInt16::from_m31(split_16_low_part_size_8_output_tmp_754f3_5[0]))
++                    ^ (PackedUInt16::from_m31(split_16_low_part_size_8_output_tmp_754f3_9[0])));
++            let xor_col26 = xor_tmp_754f3_12.as_m31();
++            *row[26] = xor_col26;
++            *lookup_data.verify_bitwise_xor_8_0 = XorLookup::new(
++                M31(112558620),
++                [
+                     split_16_low_part_size_8_output_tmp_754f3_5[0],
+                     split_16_low_part_size_8_output_tmp_754f3_9[0],
+                     xor_col26,
+-                ];
+-
+-                // Bitwise Xor Num Bits 8.
+-
+-                let xor_tmp_754f3_14 = ((PackedUInt16::from_m31(ms_8_bits_col22))
+-                    ^ (PackedUInt16::from_m31(ms_8_bits_col24)));
+-                let xor_col27 = xor_tmp_754f3_14.as_m31();
+-                *row[27] = xor_col27;
+-                *sub_component_inputs.verify_bitwise_xor_8[1] =
+-                    [ms_8_bits_col22, ms_8_bits_col24, xor_col27];
+-                *lookup_data.verify_bitwise_xor_8_1 =
+-                    [M31_112558620, ms_8_bits_col22, ms_8_bits_col24, xor_col27];
+-
+-                // Bitwise Xor Num Bits 8 B.
+-
+-                let xor_tmp_754f3_16 =
+-                    ((PackedUInt16::from_m31(split_16_low_part_size_8_output_tmp_754f3_7[0]))
+-                        ^ (PackedUInt16::from_m31(
+-                            split_16_low_part_size_8_output_tmp_754f3_11[0],
+-                        )));
+-                let xor_col28 = xor_tmp_754f3_16.as_m31();
+-                *row[28] = xor_col28;
+-                *sub_component_inputs.verify_bitwise_xor_8_b[0] = [
++                ],
++            );
++
++            // Bitwise Xor Num Bits 8.
++
++            let xor_tmp_754f3_14 = ((PackedUInt16::from_m31(ms_8_bits_col22))
++                ^ (PackedUInt16::from_m31(ms_8_bits_col24)));
++            let xor_col27 = xor_tmp_754f3_14.as_m31();
++            *row[27] = xor_col27;
++            *lookup_data.verify_bitwise_xor_8_1 =
++                XorLookup::new(M31(112558620), [ms_8_bits_col22, ms_8_bits_col24, xor_col27]);
++
++            // Bitwise Xor Num Bits 8 B.
++
++            let xor_tmp_754f3_16 =
++                ((PackedUInt16::from_m31(split_16_low_part_size_8_output_tmp_754f3_7[0]))
++                    ^ (PackedUInt16::from_m31(split_16_low_part_size_8_output_tmp_754f3_11[0])));
++            let xor_col28 = xor_tmp_754f3_16.as_m31();
++            *row[28] = xor_col28;
++            *lookup_data.verify_bitwise_xor_8_b_0 = XorLookup::new(
++                M31(521092554),
++                [
+                     split_16_low_part_size_8_output_tmp_754f3_7[0],
+                     split_16_low_part_size_8_output_tmp_754f3_11[0],
+                     xor_col28,
+-                ];
+-                *lookup_data.verify_bitwise_xor_8_b_0 = [
+-                    M31_521092554,
+-                    split_16_low_part_size_8_output_tmp_754f3_7[0],
+-                    split_16_low_part_size_8_output_tmp_754f3_11[0],
+-                    xor_col28,
+-                ];
+-
+-                // Bitwise Xor Num Bits 8 B.
+-
+-                let xor_tmp_754f3_18 = ((PackedUInt16::from_m31(ms_8_bits_col23))
+-                    ^ (PackedUInt16::from_m31(ms_8_bits_col25)));
+-                let xor_col29 = xor_tmp_754f3_18.as_m31();
+-                *row[29] = xor_col29;
+-                *sub_component_inputs.verify_bitwise_xor_8_b[1] =
+-                    [ms_8_bits_col23, ms_8_bits_col25, xor_col29];
+-                *lookup_data.verify_bitwise_xor_8_b_1 =
+-                    [M31_521092554, ms_8_bits_col23, ms_8_bits_col25, xor_col29];
+-
+-                let xor_rot_16_output_tmp_754f3_20 = PackedUInt32::from_limbs([
+-                    ((xor_col28) + ((xor_col29) * (M31_256))),
+-                    ((xor_col26) + ((xor_col27) * (M31_256))),
+-                ]);
+-                let xor_rot_32_r_16_output_tmp_754f3_21 = xor_rot_16_output_tmp_754f3_20;
+-
+-                // Triple Sum 32.
+-
+-                let triple_sum32_res_tmp_754f3_22 = (((blake_g_gate_input[2])
+-                    + (xor_rot_32_r_16_output_tmp_754f3_21))
+-                    + (UInt32_0));
+-                let triple_sum32_res_limb_0_col30 = triple_sum32_res_tmp_754f3_22.low().as_m31();
+-                *row[30] = triple_sum32_res_limb_0_col30;
+-                let triple_sum32_res_limb_1_col31 = triple_sum32_res_tmp_754f3_22.high().as_m31();
+-                *row[31] = triple_sum32_res_limb_1_col31;
+-                let triple_sum_32_output_tmp_754f3_25 = triple_sum32_res_tmp_754f3_22;
+-
+-                // Xor Rot 32 R 12.
+-
+-                // Split 16 Low Part Size 12.
+-
+-                let ms_4_bits_tmp_754f3_26 = ((blake_g_gate_input[1].low()) >> (UInt16_12));
+-                let ms_4_bits_col32 = ms_4_bits_tmp_754f3_26.as_m31();
+-                *row[32] = ms_4_bits_col32;
+-                let split_16_low_part_size_12_output_tmp_754f3_27 =
+-                    [((input_b_limb_0_col2) - ((ms_4_bits_col32) * (M31_4096))), ms_4_bits_col32];
+-
+-                // Split 16 Low Part Size 12.
+-
+-                let ms_4_bits_tmp_754f3_28 = ((blake_g_gate_input[1].high()) >> (UInt16_12));
+-                let ms_4_bits_col33 = ms_4_bits_tmp_754f3_28.as_m31();
+-                *row[33] = ms_4_bits_col33;
+-                let split_16_low_part_size_12_output_tmp_754f3_29 =
+-                    [((input_b_limb_1_col3) - ((ms_4_bits_col33) * (M31_4096))), ms_4_bits_col33];
+-
+-                // Split 16 Low Part Size 12.
+-
+-                let ms_4_bits_tmp_754f3_30 =
+-                    ((triple_sum_32_output_tmp_754f3_25.low()) >> (UInt16_12));
+-                let ms_4_bits_col34 = ms_4_bits_tmp_754f3_30.as_m31();
+-                *row[34] = ms_4_bits_col34;
+-                let split_16_low_part_size_12_output_tmp_754f3_31 = [
+-                    ((triple_sum32_res_limb_0_col30) - ((ms_4_bits_col34) * (M31_4096))),
+-                    ms_4_bits_col34,
+-                ];
+-
+-                // Split 16 Low Part Size 12.
+-
+-                let ms_4_bits_tmp_754f3_32 =
+-                    ((triple_sum_32_output_tmp_754f3_25.high()) >> (UInt16_12));
+-                let ms_4_bits_col35 = ms_4_bits_tmp_754f3_32.as_m31();
+-                *row[35] = ms_4_bits_col35;
+-                let split_16_low_part_size_12_output_tmp_754f3_33 = [
+-                    ((triple_sum32_res_limb_1_col31) - ((ms_4_bits_col35) * (M31_4096))),
+-                    ms_4_bits_col35,
+-                ];
+-
+-                // Bitwise Xor Num Bits 12.
+-
+-                let xor_tmp_754f3_34 =
+-                    ((PackedUInt16::from_m31(split_16_low_part_size_12_output_tmp_754f3_27[0]))
+-                        ^ (PackedUInt16::from_m31(
+-                            split_16_low_part_size_12_output_tmp_754f3_31[0],
+-                        )));
+-                let xor_col36 = xor_tmp_754f3_34.as_m31();
+-                *row[36] = xor_col36;
+-                *sub_component_inputs.verify_bitwise_xor_12[0] = [
+-                    split_16_low_part_size_12_output_tmp_754f3_27[0],
+-                    split_16_low_part_size_12_output_tmp_754f3_31[0],
+-                    xor_col36,
+-                ];
+-                *lookup_data.verify_bitwise_xor_12_0 = [
+-                    M31_648362599,
++                ],
++            );
++
++            // Bitwise Xor Num Bits 8 B.
++
++            let xor_tmp_754f3_18 = ((PackedUInt16::from_m31(ms_8_bits_col23))
++                ^ (PackedUInt16::from_m31(ms_8_bits_col25)));
++            let xor_col29 = xor_tmp_754f3_18.as_m31();
++            *row[29] = xor_col29;
++            *lookup_data.verify_bitwise_xor_8_b_1 =
++                XorLookup::new(M31(521092554), [ms_8_bits_col23, ms_8_bits_col25, xor_col29]);
++
++            let xor_rot_16_output_tmp_754f3_20 = PackedUInt32::from_limbs([
++                ((xor_col28) + ((xor_col29) * (M31_256))),
++                ((xor_col26) + ((xor_col27) * (M31_256))),
++            ]);
++            let xor_rot_32_r_16_output_tmp_754f3_21 = xor_rot_16_output_tmp_754f3_20;
++
++            // Triple Sum 32.
++
++            let triple_sum32_res_tmp_754f3_22 =
++                (((blake_g_gate_input[2]) + (xor_rot_32_r_16_output_tmp_754f3_21)) + (UInt32_0));
++            let triple_sum32_res_limb_0_col30 = triple_sum32_res_tmp_754f3_22.low().as_m31();
++            *row[30] = triple_sum32_res_limb_0_col30;
++            let triple_sum32_res_limb_1_col31 = triple_sum32_res_tmp_754f3_22.high().as_m31();
++            *row[31] = triple_sum32_res_limb_1_col31;
++            let triple_sum_32_output_tmp_754f3_25 = triple_sum32_res_tmp_754f3_22;
++
++            // Xor Rot 32 R 12.
++
++            // Split 16 Low Part Size 12.
++
++            let ms_4_bits_tmp_754f3_26 = ((blake_g_gate_input[1].low()) >> (UInt16_12));
++            let ms_4_bits_col32 = ms_4_bits_tmp_754f3_26.as_m31();
++            *row[32] = ms_4_bits_col32;
++            let split_16_low_part_size_12_output_tmp_754f3_27 =
++                [((input_b_limb_0_col2) - ((ms_4_bits_col32) * (M31_4096))), ms_4_bits_col32];
++
++            // Split 16 Low Part Size 12.
++
++            let ms_4_bits_tmp_754f3_28 = ((blake_g_gate_input[1].high()) >> (UInt16_12));
++            let ms_4_bits_col33 = ms_4_bits_tmp_754f3_28.as_m31();
++            *row[33] = ms_4_bits_col33;
++            let split_16_low_part_size_12_output_tmp_754f3_29 =
++                [((input_b_limb_1_col3) - ((ms_4_bits_col33) * (M31_4096))), ms_4_bits_col33];
++
++            // Split 16 Low Part Size 12.
++
++            let ms_4_bits_tmp_754f3_30 = ((triple_sum_32_output_tmp_754f3_25.low()) >> (UInt16_12));
++            let ms_4_bits_col34 = ms_4_bits_tmp_754f3_30.as_m31();
++            *row[34] = ms_4_bits_col34;
++            let split_16_low_part_size_12_output_tmp_754f3_31 = [
++                ((triple_sum32_res_limb_0_col30) - ((ms_4_bits_col34) * (M31_4096))),
++                ms_4_bits_col34,
++            ];
++
++            // Split 16 Low Part Size 12.
++
++            let ms_4_bits_tmp_754f3_32 =
++                ((triple_sum_32_output_tmp_754f3_25.high()) >> (UInt16_12));
++            let ms_4_bits_col35 = ms_4_bits_tmp_754f3_32.as_m31();
++            *row[35] = ms_4_bits_col35;
++            let split_16_low_part_size_12_output_tmp_754f3_33 = [
++                ((triple_sum32_res_limb_1_col31) - ((ms_4_bits_col35) * (M31_4096))),
++                ms_4_bits_col35,
++            ];
++
++            // Bitwise Xor Num Bits 12.
++
++            let xor_tmp_754f3_34 =
++                ((PackedUInt16::from_m31(split_16_low_part_size_12_output_tmp_754f3_27[0]))
++                    ^ (PackedUInt16::from_m31(split_16_low_part_size_12_output_tmp_754f3_31[0])));
++            let xor_col36 = xor_tmp_754f3_34.as_m31();
++            *row[36] = xor_col36;
++            *lookup_data.verify_bitwise_xor_12_0 = XorLookup::new(
++                M31(648362599),
++                [
+                     split_16_low_part_size_12_output_tmp_754f3_27[0],
+                     split_16_low_part_size_12_output_tmp_754f3_31[0],
+                     xor_col36,
+-                ];
+-
+-                // Bitwise Xor Num Bits 4.
+-
+-                let xor_tmp_754f3_36 = ((PackedUInt16::from_m31(ms_4_bits_col32))
+-                    ^ (PackedUInt16::from_m31(ms_4_bits_col34)));
+-                let xor_col37 = xor_tmp_754f3_36.as_m31();
+-                *row[37] = xor_col37;
+-                *sub_component_inputs.verify_bitwise_xor_4[0] =
+-                    [ms_4_bits_col32, ms_4_bits_col34, xor_col37];
+-                *lookup_data.verify_bitwise_xor_4_0 =
+-                    [M31_45448144, ms_4_bits_col32, ms_4_bits_col34, xor_col37];
+-
+-                // Bitwise Xor Num Bits 12.
+-
+-                let xor_tmp_754f3_38 =
+-                    ((PackedUInt16::from_m31(split_16_low_part_size_12_output_tmp_754f3_29[0]))
+-                        ^ (PackedUInt16::from_m31(
+-                            split_16_low_part_size_12_output_tmp_754f3_33[0],
+-                        )));
+-                let xor_col38 = xor_tmp_754f3_38.as_m31();
+-                *row[38] = xor_col38;
+-                *sub_component_inputs.verify_bitwise_xor_12[1] = [
++                ],
++            );
++
++            // Bitwise Xor Num Bits 4.
++
++            let xor_tmp_754f3_36 = ((PackedUInt16::from_m31(ms_4_bits_col32))
++                ^ (PackedUInt16::from_m31(ms_4_bits_col34)));
++            let xor_col37 = xor_tmp_754f3_36.as_m31();
++            *row[37] = xor_col37;
++            *lookup_data.verify_bitwise_xor_4_0 =
++                XorLookup::new(M31(45448144), [ms_4_bits_col32, ms_4_bits_col34, xor_col37]);
++
++            // Bitwise Xor Num Bits 12.
++
++            let xor_tmp_754f3_38 =
++                ((PackedUInt16::from_m31(split_16_low_part_size_12_output_tmp_754f3_29[0]))
++                    ^ (PackedUInt16::from_m31(split_16_low_part_size_12_output_tmp_754f3_33[0])));
++            let xor_col38 = xor_tmp_754f3_38.as_m31();
++            *row[38] = xor_col38;
++            *lookup_data.verify_bitwise_xor_12_1 = XorLookup::new(
++                M31(648362599),
++                [
+                     split_16_low_part_size_12_output_tmp_754f3_29[0],
+                     split_16_low_part_size_12_output_tmp_754f3_33[0],
+                     xor_col38,
+-                ];
+-                *lookup_data.verify_bitwise_xor_12_1 = [
+-                    M31_648362599,
+-                    split_16_low_part_size_12_output_tmp_754f3_29[0],
+-                    split_16_low_part_size_12_output_tmp_754f3_33[0],
+-                    xor_col38,
+-                ];
+-
+-                // Bitwise Xor Num Bits 4.
+-
+-                let xor_tmp_754f3_40 = ((PackedUInt16::from_m31(ms_4_bits_col33))
+-                    ^ (PackedUInt16::from_m31(ms_4_bits_col35)));
+-                let xor_col39 = xor_tmp_754f3_40.as_m31();
+-                *row[39] = xor_col39;
+-                *sub_component_inputs.verify_bitwise_xor_4[1] =
+-                    [ms_4_bits_col33, ms_4_bits_col35, xor_col39];
+-                *lookup_data.verify_bitwise_xor_4_1 =
+-                    [M31_45448144, ms_4_bits_col33, ms_4_bits_col35, xor_col39];
+-
+-                let xor_rot_12_output_tmp_754f3_42 = PackedUInt32::from_limbs([
+-                    ((xor_col37) + ((xor_col38) * (M31_16))),
+-                    ((xor_col39) + ((xor_col36) * (M31_16))),
+-                ]);
+-                let xor_rot_32_r_12_output_tmp_754f3_43 = xor_rot_12_output_tmp_754f3_42;
+-
+-                // Verify Xor Rot 32 R 8.
+-
+-                // Split 16 Low Part Size 8.
+-
+-                let ms_8_bits_tmp_754f3_46 = ((blake_g_gate_input[6].low()) >> (UInt16_8));
+-                let ms_8_bits_col40 = ms_8_bits_tmp_754f3_46.as_m31();
+-                *row[40] = ms_8_bits_col40;
+-                let split_16_low_part_size_8_output_tmp_754f3_47 = [
+-                    ((input_a_tag_limb_0_col12) - ((ms_8_bits_col40) * (M31_256))),
+-                    ms_8_bits_col40,
+-                ];
+-
+-                // Split 16 Low Part Size 8.
+-
+-                let ms_8_bits_tmp_754f3_48 = ((blake_g_gate_input[6].high()) >> (UInt16_8));
+-                let ms_8_bits_col41 = ms_8_bits_tmp_754f3_48.as_m31();
+-                *row[41] = ms_8_bits_col41;
+-                let split_16_low_part_size_8_output_tmp_754f3_49 = [
+-                    ((input_a_tag_limb_1_col13) - ((ms_8_bits_col41) * (M31_256))),
+-                    ms_8_bits_col41,
+-                ];
+-
+-                // Split 16 Low Part Size 8.
+-
+-                let ms_8_bits_tmp_754f3_50 =
+-                    ((xor_rot_32_r_16_output_tmp_754f3_21.low()) >> (UInt16_8));
+-                let ms_8_bits_col42 = ms_8_bits_tmp_754f3_50.as_m31();
+-                *row[42] = ms_8_bits_col42;
+-                let split_16_low_part_size_8_output_tmp_754f3_51 = [
+-                    ((xor_rot_16_output_tmp_754f3_20.low().as_m31())
+-                        - ((ms_8_bits_col42) * (M31_256))),
+-                    ms_8_bits_col42,
+-                ];
+-
+-                // Split 16 Low Part Size 8.
+-
+-                let ms_8_bits_tmp_754f3_52 =
+-                    ((xor_rot_32_r_16_output_tmp_754f3_21.high()) >> (UInt16_8));
+-                let ms_8_bits_col43 = ms_8_bits_tmp_754f3_52.as_m31();
+-                *row[43] = ms_8_bits_col43;
+-                let split_16_low_part_size_8_output_tmp_754f3_53 = [
+-                    ((xor_rot_16_output_tmp_754f3_20.high().as_m31())
+-                        - ((ms_8_bits_col43) * (M31_256))),
+-                    ms_8_bits_col43,
+-                ];
+-
+-                // Split 16 Low Part Size 8.
+-
+-                let ms_8_bits_tmp_754f3_54 = ((blake_g_gate_input[9].low()) >> (UInt16_8));
+-                let ms_8_bits_col44 = ms_8_bits_tmp_754f3_54.as_m31();
+-                *row[44] = ms_8_bits_col44;
+-                let split_16_low_part_size_8_output_tmp_754f3_55 = [
+-                    ((input_d_tag_limb_0_col18) - ((ms_8_bits_col44) * (M31_256))),
+-                    ms_8_bits_col44,
+-                ];
+-
+-                // Split 16 Low Part Size 8.
+-
+-                let ms_8_bits_tmp_754f3_56 = ((blake_g_gate_input[9].high()) >> (UInt16_8));
+-                let ms_8_bits_col45 = ms_8_bits_tmp_754f3_56.as_m31();
+-                *row[45] = ms_8_bits_col45;
+-                let split_16_low_part_size_8_output_tmp_754f3_57 = [
+-                    ((input_d_tag_limb_1_col19) - ((ms_8_bits_col45) * (M31_256))),
+-                    ms_8_bits_col45,
+-                ];
+-
+-                *sub_component_inputs.verify_bitwise_xor_8[2] = [
+-                    ms_8_bits_col40,
+-                    ms_8_bits_col42,
+-                    split_16_low_part_size_8_output_tmp_754f3_55[0],
+-                ];
+-                *lookup_data.verify_bitwise_xor_8_2 = [
+-                    M31_112558620,
+-                    ms_8_bits_col40,
+-                    ms_8_bits_col42,
+-                    split_16_low_part_size_8_output_tmp_754f3_55[0],
+-                ];
+-                *sub_component_inputs.verify_bitwise_xor_8[3] = [
+-                    split_16_low_part_size_8_output_tmp_754f3_49[0],
+-                    split_16_low_part_size_8_output_tmp_754f3_53[0],
+-                    ms_8_bits_col44,
+-                ];
+-                *lookup_data.verify_bitwise_xor_8_3 = [
+-                    M31_112558620,
++                ],
++            );
++
++            // Bitwise Xor Num Bits 4.
++
++            let xor_tmp_754f3_40 = ((PackedUInt16::from_m31(ms_4_bits_col33))
++                ^ (PackedUInt16::from_m31(ms_4_bits_col35)));
++            let xor_col39 = xor_tmp_754f3_40.as_m31();
++            *row[39] = xor_col39;
++            *lookup_data.verify_bitwise_xor_4_1 =
++                XorLookup::new(M31(45448144), [ms_4_bits_col33, ms_4_bits_col35, xor_col39]);
++
++            let xor_rot_12_output_tmp_754f3_42 = PackedUInt32::from_limbs([
++                ((xor_col37) + ((xor_col38) * (M31_16))),
++                ((xor_col39) + ((xor_col36) * (M31_16))),
++            ]);
++            let xor_rot_32_r_12_output_tmp_754f3_43 = xor_rot_12_output_tmp_754f3_42;
++
++            // Verify Xor Rot 32 R 8.
++
++            // Split 16 Low Part Size 8.
++
++            let ms_8_bits_tmp_754f3_46 = ((blake_g_gate_input[6].low()) >> (UInt16_8));
++            let ms_8_bits_col40 = ms_8_bits_tmp_754f3_46.as_m31();
++            *row[40] = ms_8_bits_col40;
++            let split_16_low_part_size_8_output_tmp_754f3_47 =
++                [((input_a_tag_limb_0_col12) - ((ms_8_bits_col40) * (M31_256))), ms_8_bits_col40];
++
++            // Split 16 Low Part Size 8.
++
++            let ms_8_bits_tmp_754f3_48 = ((blake_g_gate_input[6].high()) >> (UInt16_8));
++            let ms_8_bits_col41 = ms_8_bits_tmp_754f3_48.as_m31();
++            *row[41] = ms_8_bits_col41;
++            let split_16_low_part_size_8_output_tmp_754f3_49 =
++                [((input_a_tag_limb_1_col13) - ((ms_8_bits_col41) * (M31_256))), ms_8_bits_col41];
++
++            // Split 16 Low Part Size 8.
++
++            let ms_8_bits_tmp_754f3_50 =
++                ((xor_rot_32_r_16_output_tmp_754f3_21.low()) >> (UInt16_8));
++            let ms_8_bits_col42 = ms_8_bits_tmp_754f3_50.as_m31();
++            *row[42] = ms_8_bits_col42;
++            let split_16_low_part_size_8_output_tmp_754f3_51 = [
++                ((xor_rot_16_output_tmp_754f3_20.low().as_m31()) - ((ms_8_bits_col42) * (M31_256))),
++                ms_8_bits_col42,
++            ];
++
++            // Split 16 Low Part Size 8.
++
++            let ms_8_bits_tmp_754f3_52 =
++                ((xor_rot_32_r_16_output_tmp_754f3_21.high()) >> (UInt16_8));
++            let ms_8_bits_col43 = ms_8_bits_tmp_754f3_52.as_m31();
++            *row[43] = ms_8_bits_col43;
++            let split_16_low_part_size_8_output_tmp_754f3_53 = [
++                ((xor_rot_16_output_tmp_754f3_20.high().as_m31())
++                    - ((ms_8_bits_col43) * (M31_256))),
++                ms_8_bits_col43,
++            ];
++
++            // Split 16 Low Part Size 8.
++
++            let ms_8_bits_tmp_754f3_54 = ((blake_g_gate_input[9].low()) >> (UInt16_8));
++            let ms_8_bits_col44 = ms_8_bits_tmp_754f3_54.as_m31();
++            *row[44] = ms_8_bits_col44;
++            let split_16_low_part_size_8_output_tmp_754f3_55 =
++                [((input_d_tag_limb_0_col18) - ((ms_8_bits_col44) * (M31_256))), ms_8_bits_col44];
++
++            // Split 16 Low Part Size 8.
++
++            let ms_8_bits_tmp_754f3_56 = ((blake_g_gate_input[9].high()) >> (UInt16_8));
++            let ms_8_bits_col45 = ms_8_bits_tmp_754f3_56.as_m31();
++            *row[45] = ms_8_bits_col45;
++            let split_16_low_part_size_8_output_tmp_754f3_57 =
++                [((input_d_tag_limb_1_col19) - ((ms_8_bits_col45) * (M31_256))), ms_8_bits_col45];
++
++            *lookup_data.verify_bitwise_xor_8_2 = XorLookup::new(
++                M31(112558620),
++                [ms_8_bits_col40, ms_8_bits_col42, split_16_low_part_size_8_output_tmp_754f3_55[0]],
++            );
++            *lookup_data.verify_bitwise_xor_8_3 = XorLookup::new(
++                M31(112558620),
++                [
+                     split_16_low_part_size_8_output_tmp_754f3_49[0],
+                     split_16_low_part_size_8_output_tmp_754f3_53[0],
+                     ms_8_bits_col44,
+-                ];
+-                *sub_component_inputs.verify_bitwise_xor_8[4] = [
+-                    ms_8_bits_col41,
+-                    ms_8_bits_col43,
+-                    split_16_low_part_size_8_output_tmp_754f3_57[0],
+-                ];
+-                *lookup_data.verify_bitwise_xor_8_4 = [
+-                    M31_112558620,
+-                    ms_8_bits_col41,
+-                    ms_8_bits_col43,
+-                    split_16_low_part_size_8_output_tmp_754f3_57[0],
+-                ];
+-                *sub_component_inputs.verify_bitwise_xor_8[5] = [
++                ],
++            );
++            *lookup_data.verify_bitwise_xor_8_4 = XorLookup::new(
++                M31(112558620),
++                [ms_8_bits_col41, ms_8_bits_col43, split_16_low_part_size_8_output_tmp_754f3_57[0]],
++            );
++            *lookup_data.verify_bitwise_xor_8_5 = XorLookup::new(
++                M31(112558620),
++                [
+                     split_16_low_part_size_8_output_tmp_754f3_47[0],
+                     split_16_low_part_size_8_output_tmp_754f3_51[0],
+                     ms_8_bits_col45,
+-                ];
+-                *lookup_data.verify_bitwise_xor_8_5 = [
+-                    M31_112558620,
+-                    split_16_low_part_size_8_output_tmp_754f3_47[0],
+-                    split_16_low_part_size_8_output_tmp_754f3_51[0],
+-                    ms_8_bits_col45,
+-                ];
+-
+-                // Verify Xor Rot 32 R 7.
+-
+-                // Split 16 Low Part Size 7.
+-
+-                let ms_9_bits_tmp_754f3_60 =
+-                    ((xor_rot_32_r_12_output_tmp_754f3_43.low()) >> (UInt16_7));
+-                let ms_9_bits_col46 = ms_9_bits_tmp_754f3_60.as_m31();
+-                *row[46] = ms_9_bits_col46;
+-                let split_16_low_part_size_7_output_tmp_754f3_61 = [
+-                    ((xor_rot_12_output_tmp_754f3_42.low().as_m31())
+-                        - ((ms_9_bits_col46) * (M31_128))),
+-                    ms_9_bits_col46,
+-                ];
+-
+-                // Split 16 Low Part Size 7.
+-
+-                let ms_9_bits_tmp_754f3_62 =
+-                    ((xor_rot_32_r_12_output_tmp_754f3_43.high()) >> (UInt16_7));
+-                let ms_9_bits_col47 = ms_9_bits_tmp_754f3_62.as_m31();
+-                *row[47] = ms_9_bits_col47;
+-                let split_16_low_part_size_7_output_tmp_754f3_63 = [
+-                    ((xor_rot_12_output_tmp_754f3_42.high().as_m31())
+-                        - ((ms_9_bits_col47) * (M31_128))),
+-                    ms_9_bits_col47,
+-                ];
+-
+-                // Split 16 Low Part Size 7.
+-
+-                let ms_9_bits_tmp_754f3_64 = ((blake_g_gate_input[8].low()) >> (UInt16_7));
+-                let ms_9_bits_col48 = ms_9_bits_tmp_754f3_64.as_m31();
+-                *row[48] = ms_9_bits_col48;
+-                let split_16_low_part_size_7_output_tmp_754f3_65 = [
+-                    ((input_c_tag_limb_0_col16) - ((ms_9_bits_col48) * (M31_128))),
+-                    ms_9_bits_col48,
+-                ];
+-
+-                // Split 16 Low Part Size 7.
+-
+-                let ms_9_bits_tmp_754f3_66 = ((blake_g_gate_input[8].high()) >> (UInt16_7));
+-                let ms_9_bits_col49 = ms_9_bits_tmp_754f3_66.as_m31();
+-                *row[49] = ms_9_bits_col49;
+-                let split_16_low_part_size_7_output_tmp_754f3_67 = [
+-                    ((input_c_tag_limb_1_col17) - ((ms_9_bits_col49) * (M31_128))),
+-                    ms_9_bits_col49,
+-                ];
+-
+-                // Split 16 Low Part Size 9.
+-
+-                let ms_7_bits_tmp_754f3_68 = ((blake_g_gate_input[7].low()) >> (UInt16_9));
+-                let ms_7_bits_col50 = ms_7_bits_tmp_754f3_68.as_m31();
+-                *row[50] = ms_7_bits_col50;
+-                let split_16_low_part_size_9_output_tmp_754f3_69 = [
+-                    ((input_b_tag_limb_0_col14) - ((ms_7_bits_col50) * (M31_512))),
+-                    ms_7_bits_col50,
+-                ];
+-
+-                // Split 16 Low Part Size 9.
+-
+-                let ms_7_bits_tmp_754f3_70 = ((blake_g_gate_input[7].high()) >> (UInt16_9));
+-                let ms_7_bits_col51 = ms_7_bits_tmp_754f3_70.as_m31();
+-                *row[51] = ms_7_bits_col51;
+-                let split_16_low_part_size_9_output_tmp_754f3_71 = [
+-                    ((input_b_tag_limb_1_col15) - ((ms_7_bits_col51) * (M31_512))),
+-                    ms_7_bits_col51,
+-                ];
+-
+-                *sub_component_inputs.verify_bitwise_xor_9[0] = [
+-                    ms_9_bits_col46,
+-                    ms_9_bits_col48,
+-                    split_16_low_part_size_9_output_tmp_754f3_69[0],
+-                ];
+-                *lookup_data.verify_bitwise_xor_9_0 = [
+-                    M31_95781001,
+-                    ms_9_bits_col46,
+-                    ms_9_bits_col48,
+-                    split_16_low_part_size_9_output_tmp_754f3_69[0],
+-                ];
+-                *sub_component_inputs.verify_bitwise_xor_7[0] = [
++                ],
++            );
++
++            // Verify Xor Rot 32 R 7.
++
++            // Split 16 Low Part Size 7.
++
++            let ms_9_bits_tmp_754f3_60 =
++                ((xor_rot_32_r_12_output_tmp_754f3_43.low()) >> (UInt16_7));
++            let ms_9_bits_col46 = ms_9_bits_tmp_754f3_60.as_m31();
++            *row[46] = ms_9_bits_col46;
++            let split_16_low_part_size_7_output_tmp_754f3_61 = [
++                ((xor_rot_12_output_tmp_754f3_42.low().as_m31()) - ((ms_9_bits_col46) * (M31_128))),
++                ms_9_bits_col46,
++            ];
++
++            // Split 16 Low Part Size 7.
++
++            let ms_9_bits_tmp_754f3_62 =
++                ((xor_rot_32_r_12_output_tmp_754f3_43.high()) >> (UInt16_7));
++            let ms_9_bits_col47 = ms_9_bits_tmp_754f3_62.as_m31();
++            *row[47] = ms_9_bits_col47;
++            let split_16_low_part_size_7_output_tmp_754f3_63 = [
++                ((xor_rot_12_output_tmp_754f3_42.high().as_m31())
++                    - ((ms_9_bits_col47) * (M31_128))),
++                ms_9_bits_col47,
++            ];
++
++            // Split 16 Low Part Size 7.
++
++            let ms_9_bits_tmp_754f3_64 = ((blake_g_gate_input[8].low()) >> (UInt16_7));
++            let ms_9_bits_col48 = ms_9_bits_tmp_754f3_64.as_m31();
++            *row[48] = ms_9_bits_col48;
++            let split_16_low_part_size_7_output_tmp_754f3_65 =
++                [((input_c_tag_limb_0_col16) - ((ms_9_bits_col48) * (M31_128))), ms_9_bits_col48];
++
++            // Split 16 Low Part Size 7.
++
++            let ms_9_bits_tmp_754f3_66 = ((blake_g_gate_input[8].high()) >> (UInt16_7));
++            let ms_9_bits_col49 = ms_9_bits_tmp_754f3_66.as_m31();
++            *row[49] = ms_9_bits_col49;
++            let split_16_low_part_size_7_output_tmp_754f3_67 =
++                [((input_c_tag_limb_1_col17) - ((ms_9_bits_col49) * (M31_128))), ms_9_bits_col49];
++
++            // Split 16 Low Part Size 9.
++
++            let ms_7_bits_tmp_754f3_68 = ((blake_g_gate_input[7].low()) >> (UInt16_9));
++            let ms_7_bits_col50 = ms_7_bits_tmp_754f3_68.as_m31();
++            *row[50] = ms_7_bits_col50;
++            let split_16_low_part_size_9_output_tmp_754f3_69 =
++                [((input_b_tag_limb_0_col14) - ((ms_7_bits_col50) * (M31_512))), ms_7_bits_col50];
++
++            // Split 16 Low Part Size 9.
++
++            let ms_7_bits_tmp_754f3_70 = ((blake_g_gate_input[7].high()) >> (UInt16_9));
++            let ms_7_bits_col51 = ms_7_bits_tmp_754f3_70.as_m31();
++            *row[51] = ms_7_bits_col51;
++            let split_16_low_part_size_9_output_tmp_754f3_71 =
++                [((input_b_tag_limb_1_col15) - ((ms_7_bits_col51) * (M31_512))), ms_7_bits_col51];
++
++            *lookup_data.verify_bitwise_xor_9_0 = XorLookup::new(
++                M31(95781001),
++                [ms_9_bits_col46, ms_9_bits_col48, split_16_low_part_size_9_output_tmp_754f3_69[0]],
++            );
++            *lookup_data.verify_bitwise_xor_7_0 = XorLookup::new(
++                M31(62225763),
++                [
+                     split_16_low_part_size_7_output_tmp_754f3_63[0],
+                     split_16_low_part_size_7_output_tmp_754f3_67[0],
+                     ms_7_bits_col50,
+-                ];
+-                *lookup_data.verify_bitwise_xor_7_0 = [
+-                    M31_62225763,
+-                    split_16_low_part_size_7_output_tmp_754f3_63[0],
+-                    split_16_low_part_size_7_output_tmp_754f3_67[0],
+-                    ms_7_bits_col50,
+-                ];
+-                *sub_component_inputs.verify_bitwise_xor_9[1] = [
+-                    ms_9_bits_col47,
+-                    ms_9_bits_col49,
+-                    split_16_low_part_size_9_output_tmp_754f3_71[0],
+-                ];
+-                *lookup_data.verify_bitwise_xor_9_1 = [
+-                    M31_95781001,
+-                    ms_9_bits_col47,
+-                    ms_9_bits_col49,
+-                    split_16_low_part_size_9_output_tmp_754f3_71[0],
+-                ];
+-                *sub_component_inputs.verify_bitwise_xor_7[1] = [
++                ],
++            );
++            *lookup_data.verify_bitwise_xor_9_1 = XorLookup::new(
++                M31(95781001),
++                [ms_9_bits_col47, ms_9_bits_col49, split_16_low_part_size_9_output_tmp_754f3_71[0]],
++            );
++            *lookup_data.verify_bitwise_xor_7_1 = XorLookup::new(
++                M31(62225763),
++                [
+                     split_16_low_part_size_7_output_tmp_754f3_61[0],
+                     split_16_low_part_size_7_output_tmp_754f3_65[0],
+                     ms_7_bits_col51,
+-                ];
+-                *lookup_data.verify_bitwise_xor_7_1 = [
+-                    M31_62225763,
+-                    split_16_low_part_size_7_output_tmp_754f3_61[0],
+-                    split_16_low_part_size_7_output_tmp_754f3_65[0],
+-                    ms_7_bits_col51,
+-                ];
+-
+-                *lookup_data.gate_0 = [
+-                    M31_378353459,
+-                    blake_g_gate_input_addr_a,
+-                    input_a_limb_0_col0,
+-                    input_a_limb_1_col1,
+-                ];
+-                *lookup_data.gate_1 = [
+-                    M31_378353459,
+-                    blake_g_gate_input_addr_b,
+-                    input_b_limb_0_col2,
+-                    input_b_limb_1_col3,
+-                ];
+-                *lookup_data.gate_2 = [
+-                    M31_378353459,
+-                    blake_g_gate_input_addr_c,
+-                    input_c_limb_0_col4,
+-                    input_c_limb_1_col5,
+-                ];
+-                *lookup_data.gate_3 = [
+-                    M31_378353459,
+-                    blake_g_gate_input_addr_d,
+-                    input_d_limb_0_col6,
+-                    input_d_limb_1_col7,
+-                ];
+-                *lookup_data.gate_4 = [
+-                    M31_378353459,
+-                    blake_g_gate_input_addr_f0,
+-                    input_f0_limb_0_col8,
+-                    input_f0_limb_1_col9,
+-                ];
+-                *lookup_data.gate_5 = [
+-                    M31_378353459,
+-                    blake_g_gate_input_addr_f1,
+-                    input_f1_limb_0_col10,
+-                    input_f1_limb_1_col11,
+-                ];
+-                *lookup_data.gate_6 = [
+-                    M31_378353459,
+-                    blake_g_gate_output_addr_a,
+-                    input_a_tag_limb_0_col12,
+-                    input_a_tag_limb_1_col13,
+-                ];
+-                *lookup_data.gate_7 = [
+-                    M31_378353459,
+-                    blake_g_gate_output_addr_b,
+-                    input_b_tag_limb_0_col14,
+-                    input_b_tag_limb_1_col15,
+-                ];
+-                *lookup_data.gate_8 = [
+-                    M31_378353459,
+-                    blake_g_gate_output_addr_c,
+-                    input_c_tag_limb_0_col16,
+-                    input_c_tag_limb_1_col17,
+-                ];
+-                *lookup_data.gate_9 = [
+-                    M31_378353459,
+-                    blake_g_gate_output_addr_d,
+-                    input_d_tag_limb_0_col18,
+-                    input_d_tag_limb_1_col19,
+-                ];
+-                *lookup_data.mults_0 = blake_g_gate_multiplicity;
+-            },
+-        );
+-
+-    (trace, lookup_data, sub_component_inputs)
++                ],
++            );
++
++            *lookup_data.gate_0 = GateLookup::new(
++                blake_g_gate_input_addr_a,
++                input_a_limb_0_col0,
++                input_a_limb_1_col1,
++            );
++            *lookup_data.gate_1 = GateLookup::new(
++                blake_g_gate_input_addr_b,
++                input_b_limb_0_col2,
++                input_b_limb_1_col3,
++            );
++            *lookup_data.gate_2 = GateLookup::new(
++                blake_g_gate_input_addr_c,
++                input_c_limb_0_col4,
++                input_c_limb_1_col5,
++            );
++            *lookup_data.gate_3 = GateLookup::new(
++                blake_g_gate_input_addr_d,
++                input_d_limb_0_col6,
++                input_d_limb_1_col7,
++            );
++            *lookup_data.gate_4 = GateLookup::new(
++                blake_g_gate_input_addr_f0,
++                input_f0_limb_0_col8,
++                input_f0_limb_1_col9,
++            );
++            *lookup_data.gate_5 = GateLookup::new(
++                blake_g_gate_input_addr_f1,
++                input_f1_limb_0_col10,
++                input_f1_limb_1_col11,
++            );
++            *lookup_data.gate_6 = GateLookup::new(
++                blake_g_gate_output_addr_a,
++                input_a_tag_limb_0_col12,
++                input_a_tag_limb_1_col13,
++            );
++            *lookup_data.gate_7 = GateLookup::new(
++                blake_g_gate_output_addr_b,
++                input_b_tag_limb_0_col14,
++                input_b_tag_limb_1_col15,
++            );
++            *lookup_data.gate_8 = GateLookup::new(
++                blake_g_gate_output_addr_c,
++                input_c_tag_limb_0_col16,
++                input_c_tag_limb_1_col17,
++            );
++            *lookup_data.gate_9 = GateLookup::new(
++                blake_g_gate_output_addr_d,
++                input_d_tag_limb_0_col18,
++                input_d_tag_limb_1_col19,
++            );
++            *lookup_data.mults_0 = blake_g_gate_multiplicity;
++        });
++
++    (trace, lookup_data)
+ }
+
+ #[derive(Uninitialized, IterMut, ParIterMut)]
+ struct LookupData {
+-    gate_0: Vec<[PackedM31; 4]>,
+-    gate_1: Vec<[PackedM31; 4]>,
+-    gate_2: Vec<[PackedM31; 4]>,
+-    gate_3: Vec<[PackedM31; 4]>,
+-    gate_4: Vec<[PackedM31; 4]>,
+-    gate_5: Vec<[PackedM31; 4]>,
+-    gate_6: Vec<[PackedM31; 4]>,
+-    gate_7: Vec<[PackedM31; 4]>,
+-    gate_8: Vec<[PackedM31; 4]>,
+-    gate_9: Vec<[PackedM31; 4]>,
+-    verify_bitwise_xor_12_0: Vec<[PackedM31; 4]>,
+-    verify_bitwise_xor_12_1: Vec<[PackedM31; 4]>,
+-    verify_bitwise_xor_4_0: Vec<[PackedM31; 4]>,
+-    verify_bitwise_xor_4_1: Vec<[PackedM31; 4]>,
+-    verify_bitwise_xor_7_0: Vec<[PackedM31; 4]>,
+-    verify_bitwise_xor_7_1: Vec<[PackedM31; 4]>,
+-    verify_bitwise_xor_8_0: Vec<[PackedM31; 4]>,
+-    verify_bitwise_xor_8_1: Vec<[PackedM31; 4]>,
+-    verify_bitwise_xor_8_2: Vec<[PackedM31; 4]>,
+-    verify_bitwise_xor_8_3: Vec<[PackedM31; 4]>,
+-    verify_bitwise_xor_8_4: Vec<[PackedM31; 4]>,
+-    verify_bitwise_xor_8_5: Vec<[PackedM31; 4]>,
+-    verify_bitwise_xor_8_b_0: Vec<[PackedM31; 4]>,
+-    verify_bitwise_xor_8_b_1: Vec<[PackedM31; 4]>,
+-    verify_bitwise_xor_9_0: Vec<[PackedM31; 4]>,
+-    verify_bitwise_xor_9_1: Vec<[PackedM31; 4]>,
++    gate_0: Vec<GateLookup>,
++    gate_1: Vec<GateLookup>,
++    gate_2: Vec<GateLookup>,
++    gate_3: Vec<GateLookup>,
++    gate_4: Vec<GateLookup>,
++    gate_5: Vec<GateLookup>,
++    gate_6: Vec<GateLookup>,
++    gate_7: Vec<GateLookup>,
++    gate_8: Vec<GateLookup>,
++    gate_9: Vec<GateLookup>,
++    verify_bitwise_xor_12_0: Vec<XorLookup>,
++    verify_bitwise_xor_12_1: Vec<XorLookup>,
++    verify_bitwise_xor_4_0: Vec<XorLookup>,
++    verify_bitwise_xor_4_1: Vec<XorLookup>,
++    verify_bitwise_xor_7_0: Vec<XorLookup>,
++    verify_bitwise_xor_7_1: Vec<XorLookup>,
++    verify_bitwise_xor_8_0: Vec<XorLookup>,
++    verify_bitwise_xor_8_1: Vec<XorLookup>,
++    verify_bitwise_xor_8_2: Vec<XorLookup>,
++    verify_bitwise_xor_8_3: Vec<XorLookup>,
++    verify_bitwise_xor_8_4: Vec<XorLookup>,
++    verify_bitwise_xor_8_5: Vec<XorLookup>,
++    verify_bitwise_xor_8_b_0: Vec<XorLookup>,
++    verify_bitwise_xor_8_b_1: Vec<XorLookup>,
++    verify_bitwise_xor_9_0: Vec<XorLookup>,
++    verify_bitwise_xor_9_1: Vec<XorLookup>,
+     mults_0: Vec<PackedM31>,
+ }
+
+@@ -893,8 +782,8 @@ impl InteractionClaimGenerator {
+         )
+             .into_par_iter()
+             .for_each(|(writer, values0, values1)| {
+-                let denom0: PackedQM31 = common_lookup_elements.combine(values0);
+-                let denom1: PackedQM31 = common_lookup_elements.combine(values1);
++                let denom0: PackedQM31 = common_lookup_elements.combine(&values0.expand());
++                let denom1: PackedQM31 = common_lookup_elements.combine(&values1.expand());
+                 writer.write_frac(denom0 + denom1, denom0 * denom1);
+             });
+         col_gen.finalize_col();
+@@ -907,8 +796,8 @@ impl InteractionClaimGenerator {
+         )
+             .into_par_iter()
+             .for_each(|(writer, values0, values1)| {
+-                let denom0: PackedQM31 = common_lookup_elements.combine(values0);
+-                let denom1: PackedQM31 = common_lookup_elements.combine(values1);
++                let denom0: PackedQM31 = common_lookup_elements.combine(&values0.expand());
++                let denom1: PackedQM31 = common_lookup_elements.combine(&values1.expand());
+                 writer.write_frac(denom0 + denom1, denom0 * denom1);
+             });
+         col_gen.finalize_col();
+@@ -921,8 +810,8 @@ impl InteractionClaimGenerator {
+         )
+             .into_par_iter()
+             .for_each(|(writer, values0, values1)| {
+-                let denom0: PackedQM31 = common_lookup_elements.combine(values0);
+-                let denom1: PackedQM31 = common_lookup_elements.combine(values1);
++                let denom0: PackedQM31 = common_lookup_elements.combine(&values0.expand());
++                let denom1: PackedQM31 = common_lookup_elements.combine(&values1.expand());
+                 writer.write_frac(denom0 + denom1, denom0 * denom1);
+             });
+         col_gen.finalize_col();
+@@ -935,8 +824,8 @@ impl InteractionClaimGenerator {
+         )
+             .into_par_iter()
+             .for_each(|(writer, values0, values1)| {
+-                let denom0: PackedQM31 = common_lookup_elements.combine(values0);
+-                let denom1: PackedQM31 = common_lookup_elements.combine(values1);
++                let denom0: PackedQM31 = common_lookup_elements.combine(&values0.expand());
++                let denom1: PackedQM31 = common_lookup_elements.combine(&values1.expand());
+                 writer.write_frac(denom0 + denom1, denom0 * denom1);
+             });
+         col_gen.finalize_col();
+@@ -949,8 +838,8 @@ impl InteractionClaimGenerator {
+         )
+             .into_par_iter()
+             .for_each(|(writer, values0, values1)| {
+-                let denom0: PackedQM31 = common_lookup_elements.combine(values0);
+-                let denom1: PackedQM31 = common_lookup_elements.combine(values1);
++                let denom0: PackedQM31 = common_lookup_elements.combine(&values0.expand());
++                let denom1: PackedQM31 = common_lookup_elements.combine(&values1.expand());
+                 writer.write_frac(denom0 + denom1, denom0 * denom1);
+             });
+         col_gen.finalize_col();
+@@ -963,8 +852,8 @@ impl InteractionClaimGenerator {
+         )
+             .into_par_iter()
+             .for_each(|(writer, values0, values1)| {
+-                let denom0: PackedQM31 = common_lookup_elements.combine(values0);
+-                let denom1: PackedQM31 = common_lookup_elements.combine(values1);
++                let denom0: PackedQM31 = common_lookup_elements.combine(&values0.expand());
++                let denom1: PackedQM31 = common_lookup_elements.combine(&values1.expand());
+                 writer.write_frac(denom0 + denom1, denom0 * denom1);
+             });
+         col_gen.finalize_col();
+@@ -977,8 +866,8 @@ impl InteractionClaimGenerator {
+         )
+             .into_par_iter()
+             .for_each(|(writer, values0, values1)| {
+-                let denom0: PackedQM31 = common_lookup_elements.combine(values0);
+-                let denom1: PackedQM31 = common_lookup_elements.combine(values1);
++                let denom0: PackedQM31 = common_lookup_elements.combine(&values0.expand());
++                let denom1: PackedQM31 = common_lookup_elements.combine(&values1.expand());
+                 writer.write_frac(denom0 + denom1, denom0 * denom1);
+             });
+         col_gen.finalize_col();
+@@ -991,8 +880,8 @@ impl InteractionClaimGenerator {
+         )
+             .into_par_iter()
+             .for_each(|(writer, values0, values1)| {
+-                let denom0: PackedQM31 = common_lookup_elements.combine(values0);
+-                let denom1: PackedQM31 = common_lookup_elements.combine(values1);
++                let denom0: PackedQM31 = common_lookup_elements.combine(&values0.expand());
++                let denom1: PackedQM31 = common_lookup_elements.combine(&values1.expand());
+                 writer.write_frac(denom0 + denom1, denom0 * denom1);
+             });
+         col_gen.finalize_col();
+@@ -1001,8 +890,8 @@ impl InteractionClaimGenerator {
+         (col_gen.par_iter_mut(), &self.lookup_data.gate_0, &self.lookup_data.gate_1)
+             .into_par_iter()
+             .for_each(|(writer, values0, values1)| {
+-                let denom0: PackedQM31 = common_lookup_elements.combine(values0);
+-                let denom1: PackedQM31 = common_lookup_elements.combine(values1);
++                let denom0: PackedQM31 = common_lookup_elements.combine(&values0.expand());
++                let denom1: PackedQM31 = common_lookup_elements.combine(&values1.expand());
+                 writer.write_frac(denom0 + denom1, denom0 * denom1);
+             });
+         col_gen.finalize_col();
+@@ -1011,8 +900,8 @@ impl InteractionClaimGenerator {
+         (col_gen.par_iter_mut(), &self.lookup_data.gate_2, &self.lookup_data.gate_3)
+             .into_par_iter()
+             .for_each(|(writer, values0, values1)| {
+-                let denom0: PackedQM31 = common_lookup_elements.combine(values0);
+-                let denom1: PackedQM31 = common_lookup_elements.combine(values1);
++                let denom0: PackedQM31 = common_lookup_elements.combine(&values0.expand());
++                let denom1: PackedQM31 = common_lookup_elements.combine(&values1.expand());
+                 writer.write_frac(denom0 + denom1, denom0 * denom1);
+             });
+         col_gen.finalize_col();
+@@ -1021,8 +910,8 @@ impl InteractionClaimGenerator {
+         (col_gen.par_iter_mut(), &self.lookup_data.gate_4, &self.lookup_data.gate_5)
+             .into_par_iter()
+             .for_each(|(writer, values0, values1)| {
+-                let denom0: PackedQM31 = common_lookup_elements.combine(values0);
+-                let denom1: PackedQM31 = common_lookup_elements.combine(values1);
++                let denom0: PackedQM31 = common_lookup_elements.combine(&values0.expand());
++                let denom1: PackedQM31 = common_lookup_elements.combine(&values1.expand());
+                 writer.write_frac(denom0 + denom1, denom0 * denom1);
+             });
+         col_gen.finalize_col();
+@@ -1036,8 +925,8 @@ impl InteractionClaimGenerator {
+         )
+             .into_par_iter()
+             .for_each(|(writer, values0, values1, mults_0)| {
+-                let denom0: PackedQM31 = common_lookup_elements.combine(values0);
+-                let denom1: PackedQM31 = common_lookup_elements.combine(values1);
++                let denom0: PackedQM31 = common_lookup_elements.combine(&values0.expand());
++                let denom1: PackedQM31 = common_lookup_elements.combine(&values1.expand());
+                 writer.write_frac(-(denom0 + denom1) * *mults_0, denom0 * denom1);
+             });
+         col_gen.finalize_col();
+@@ -1051,8 +940,8 @@ impl InteractionClaimGenerator {
+         )
+             .into_par_iter()
+             .for_each(|(writer, values0, values1, mults_0)| {
+-                let denom0: PackedQM31 = common_lookup_elements.combine(values0);
+-                let denom1: PackedQM31 = common_lookup_elements.combine(values1);
++                let denom0: PackedQM31 = common_lookup_elements.combine(&values0.expand());
++                let denom1: PackedQM31 = common_lookup_elements.combine(&values1.expand());
+                 writer.write_frac(-(denom0 + denom1) * *mults_0, denom0 * denom1);
+             });
+         col_gen.finalize_col();
+diff --git a/crates/circuit_prover/src/witness/components/prelude.rs b/crates/circuit_prover/src/witness/components/prelude.rs
+index d142a58d..dcf1c7d1 100644
+--- a/crates/circuit_prover/src/witness/components/prelude.rs
++++ b/crates/circuit_prover/src/witness/components/prelude.rs
+@@ -74,3 +74,142 @@ pub fn pack_preprocessed_column(column: &[usize]) -> Vec<PackedM31> {
+     let values: Vec<M31> = column.par_iter().map(|&v| M31::from(v)).collect();
+     pack_values(&values)
+ }
++
++/// Fast indexing for the canonical XOR tables. Validate the entire public table
++/// before using its bit layout. Preserve exact tuple lookup for other layouts.
++pub enum XorRows {
++    Direct(u32),
++    Table(HashMap<[M31; 3], usize>),
++}
++
++impl XorRows {
++    pub fn new(trace: &PreProcessedTrace, ids: [PreProcessedColumnId; 3], log_size: u32) -> Self {
++        let columns = ids.each_ref().map(|id| trace.get_column(id).as_slice());
++        let size = 1usize << log_size;
++        assert!(columns.iter().all(|column| column.len() == size));
++        let bits = log_size / 2;
++        if Self::is_canonical(columns, bits) {
++            Self::Direct(bits)
++        } else {
++            Self::Table(make_input_to_row(trace, ids))
++        }
++    }
++
++    fn is_canonical([a, b, xor]: [&[usize]; 3], bits: u32) -> bool {
++        (0..a.len())
++            .all(|i| a[i] == i >> bits && b[i] == i & ((1 << bits) - 1) && xor[i] == a[i] ^ b[i])
++    }
++
++    #[inline]
++    pub fn row(&self, input: &[M31; 3]) -> u32 {
++        match self {
++            Self::Table(map) => map[input].try_into().unwrap(),
++            &Self::Direct(bits) => {
++                let [M31(a), M31(b), M31(c)] = *input;
++                assert!((a | b) < 1 << bits && a ^ b == c);
++                (a << bits) | b
++            }
++        }
++    }
++}
++
++// These gates refer to a full-width address and the two limbs of a u32.
++#[derive(Clone, Copy)]
++pub struct GateLookup {
++    address: PackedM31,
++    limbs: [[u16; N_LANES]; 2],
++}
++
++impl GateLookup {
++    pub fn new(address: PackedM31, low: PackedM31, high: PackedM31) -> Self {
++        Self {
++            address,
++            limbs: [low, high]
++                .map(|v| v.to_array().map(|x| u16::try_from(x.0).expect("wide gate limb"))),
++        }
++    }
++
++    pub fn expand(&self) -> [PackedM31; 4] {
++        let [low, high] = self.limbs.map(|v| PackedM31::from_array(v.map(|x| M31(u32::from(x)))));
++        [PackedM31::broadcast(M31(378353459)), self.address, low, high]
++    }
++}
++
++// The BLAKE and triple-XOR components use at most 12-bit XOR operands.
++// Share the compact triples between multiplicity counting and the interaction trace.
++#[derive(Clone, Copy)]
++pub struct XorLookup {
++    relation: M31,
++    values: [[u16; N_LANES]; 3],
++}
++
++impl XorLookup {
++    pub fn new(relation: M31, inputs: [PackedM31; 3]) -> Self {
++        Self {
++            relation,
++            values: inputs
++                .map(|v| v.to_array().map(|x| u16::try_from(x.0).expect("wide XOR input"))),
++        }
++    }
++
++    pub fn expand(&self) -> [PackedM31; 4] {
++        let [a, b, c] = self.values.map(|v| PackedM31::from_array(v.map(|x| M31(u32::from(x)))));
++        [PackedM31::broadcast(self.relation), a, b, c]
++    }
++
++    pub fn count(columns: &[&[Self]], add: impl Fn(&[M31; 3]) + Sync) {
++        columns.par_iter().flat_map(|col| col.par_iter()).for_each(|entry| {
++            for lane in 0..N_LANES {
++                add(&from_fn(|i| M31(u32::from(entry.values[i][lane]))));
++            }
++        });
++    }
++}
++
++#[cfg(test)]
++mod compact_xor_tests {
++    use super::*;
++
++    #[test]
++    fn retains_full_gate_addresses_and_maximum_limb() {
++        let [address, low, high] = [M31(123456789), M31(65535), M31(0)].map(PackedM31::broadcast);
++        let gate = GateLookup::new(address, low, high);
++        let expected = [PackedM31::broadcast(M31(378353459)), address, low, high];
++        assert_eq!(gate.expand().map(PackedM31::to_array), expected.map(PackedM31::to_array));
++    }
++
++    #[test]
++    fn preserves_every_lane_and_relation() {
++        let inputs =
++            from_fn(|i| PackedM31::from_array(from_fn(|j| M31((4095 - i * N_LANES - j) as u32))));
++        let entry = XorLookup::new(M31(112558620), inputs);
++        let [tag, a, b, c] = entry.expand();
++        assert_eq!(tag.to_array(), [M31(112558620); N_LANES]);
++        assert_eq!([a, b, c].map(PackedM31::to_array), inputs.map(PackedM31::to_array));
++    }
++
++    #[test]
++    #[should_panic(expected = "wide XOR input")]
++    fn rejects_truncation() {
++        XorLookup::new(M31(1), [PackedM31::broadcast(M31(65536)); 3]);
++    }
++}
++
++#[cfg(test)]
++mod xor_row_tests {
++    use super::*;
++
++    #[test]
++    fn checks_all_three_columns_and_row_order() {
++        let a = [0, 0, 1, 1];
++        let b = [0, 1, 0, 1];
++        let xor = [0, 1, 1, 0];
++        assert!(XorRows::is_canonical([&a, &b, &xor], 1));
++        assert!(!XorRows::is_canonical([&b, &a, &xor], 1));
++        assert!(!XorRows::is_canonical([&a, &b, &[0, 1, 1, 1]], 1));
++        for i in 0..4 {
++            let input = [a[i], b[i], xor[i]].map(M31::from);
++            assert_eq!(XorRows::Direct(1).row(&input), i as u32);
++        }
++    }
++}
+diff --git a/crates/circuit_prover/src/witness/components/triple_xor.rs b/crates/circuit_prover/src/witness/components/triple_xor.rs
+index 9e34971c..c15e3086 100644
+--- a/crates/circuit_prover/src/witness/components/triple_xor.rs
++++ b/crates/circuit_prover/src/witness/components/triple_xor.rs
+@@ -51,11 +51,6 @@ pub fn extract_component_inputs(
+     inputs
+ }
+
+-#[derive(Uninitialized, IterMut, ParIterMut)]
+-struct SubComponentInputs {
+-    verify_bitwise_xor_8: [Vec<verify_bitwise_xor_8::PackedInputType>; 8],
+-}
+-
+ pub fn write_trace(
+     context_values: &[QM31],
+     preprocessed_trace: &PreProcessedTrace,
+@@ -93,11 +88,20 @@ pub fn write_trace(
+             .map(|col| Col::<SimdBackend, M31>::from_iter(col.iter().map(|&x| M31::from(x))).data)
+             .collect_vec();
+
+-    let (trace, lookup_data, sub_component_inputs) =
+-        write_trace_simd(packed_inputs, preprocessed_columns);
+-    for inputs in sub_component_inputs.verify_bitwise_xor_8 {
+-        verify_bitwise_xor_8_state.add_packed_inputs(&inputs, 0);
+-    }
++    let (trace, lookup_data) = write_trace_simd(packed_inputs, preprocessed_columns);
++    XorLookup::count(
++        &[
++            &lookup_data.verify_bitwise_xor_8_0,
++            &lookup_data.verify_bitwise_xor_8_1,
++            &lookup_data.verify_bitwise_xor_8_2,
++            &lookup_data.verify_bitwise_xor_8_3,
++            &lookup_data.verify_bitwise_xor_8_4,
++            &lookup_data.verify_bitwise_xor_8_5,
++            &lookup_data.verify_bitwise_xor_8_6,
++            &lookup_data.verify_bitwise_xor_8_7,
++        ],
++        |input| verify_bitwise_xor_8_state.add_input(input, 0),
++    );
+
+     (trace, Claim { log_size }, InteractionClaimGenerator { log_size, lookup_data })
+ }
+@@ -109,20 +113,17 @@ pub fn write_trace(
+ fn write_trace_simd(
+     inputs: Vec<PackedInputType>,
+     preprocessed_columns: Vec<Vec<PackedM31>>,
+-) -> (ComponentTrace<N_TRACE_COLUMNS>, LookupData, SubComponentInputs) {
++) -> (ComponentTrace<N_TRACE_COLUMNS>, LookupData) {
+     let log_n_packed_rows = inputs.len().ilog2();
+     let log_size = log_n_packed_rows + LOG_N_LANES;
+-    let (mut trace, mut lookup_data, mut sub_component_inputs) = unsafe {
++    let (mut trace, mut lookup_data) = unsafe {
+         (
+             ComponentTrace::<N_TRACE_COLUMNS>::uninitialized(log_size),
+             LookupData::uninitialized(log_n_packed_rows),
+-            SubComponentInputs::uninitialized(log_n_packed_rows),
+         )
+     };
+
+-    let M31_112558620 = PackedM31::broadcast(M31::from(112558620));
+     let M31_256 = PackedM31::broadcast(M31::from(256));
+-    let M31_378353459 = PackedM31::broadcast(M31::from(378353459));
+     let UInt16_8 = PackedUInt16::broadcast(UInt16::from(8));
+
+     let [
+@@ -133,15 +134,10 @@ fn write_trace_simd(
+         mults,
+     ]: [Vec<PackedM31>; 5] = preprocessed_columns.try_into().unwrap();
+
+-    (
+-        trace.par_iter_mut(),
+-        lookup_data.par_iter_mut(),
+-        sub_component_inputs.par_iter_mut(),
+-        inputs.into_par_iter(),
+-    )
++    (trace.par_iter_mut(), lookup_data.par_iter_mut(), inputs.into_par_iter())
+         .into_par_iter()
+         .enumerate()
+-        .for_each(|(row_index, (row, lookup_data, sub_component_inputs, triple_xor_input))| {
++        .for_each(|(row_index, (row, lookup_data, triple_xor_input))| {
+             let triple_xor_input_addr_0 = triple_xor_input_addr_0[row_index];
+             let triple_xor_input_addr_1 = triple_xor_input_addr_1[row_index];
+             let triple_xor_input_addr_2 = triple_xor_input_addr_2[row_index];
+@@ -239,17 +235,14 @@ fn write_trace_simd(
+                     ^ (PackedUInt16::from_m31(split_16_low_part_size_8_output_tmp_b1429_5[0])));
+             let xor_col16 = xor_tmp_b1429_16.as_m31();
+             *row[16] = xor_col16;
+-            *sub_component_inputs.verify_bitwise_xor_8[0] = [
+-                split_16_low_part_size_8_output_tmp_b1429_1[0],
+-                split_16_low_part_size_8_output_tmp_b1429_5[0],
+-                xor_col16,
+-            ];
+-            *lookup_data.verify_bitwise_xor_8_0 = [
+-                M31_112558620,
+-                split_16_low_part_size_8_output_tmp_b1429_1[0],
+-                split_16_low_part_size_8_output_tmp_b1429_5[0],
+-                xor_col16,
+-            ];
++            *lookup_data.verify_bitwise_xor_8_0 = XorLookup::new(
++                M31(112558620),
++                [
++                    split_16_low_part_size_8_output_tmp_b1429_1[0],
++                    split_16_low_part_size_8_output_tmp_b1429_5[0],
++                    xor_col16,
++                ],
++            );
+
+             // Bitwise Xor Num Bits 8.
+
+@@ -257,10 +250,8 @@ fn write_trace_simd(
+                 ^ (PackedUInt16::from_m31(ms_8_bits_col10)));
+             let xor_col17 = xor_tmp_b1429_18.as_m31();
+             *row[17] = xor_col17;
+-            *sub_component_inputs.verify_bitwise_xor_8[1] =
+-                [ms_8_bits_col8, ms_8_bits_col10, xor_col17];
+             *lookup_data.verify_bitwise_xor_8_1 =
+-                [M31_112558620, ms_8_bits_col8, ms_8_bits_col10, xor_col17];
++                XorLookup::new(M31(112558620), [ms_8_bits_col8, ms_8_bits_col10, xor_col17]);
+
+             // Bitwise Xor Num Bits 8.
+
+@@ -269,17 +260,14 @@ fn write_trace_simd(
+                     ^ (PackedUInt16::from_m31(split_16_low_part_size_8_output_tmp_b1429_7[0])));
+             let xor_col18 = xor_tmp_b1429_20.as_m31();
+             *row[18] = xor_col18;
+-            *sub_component_inputs.verify_bitwise_xor_8[2] = [
+-                split_16_low_part_size_8_output_tmp_b1429_3[0],
+-                split_16_low_part_size_8_output_tmp_b1429_7[0],
+-                xor_col18,
+-            ];
+-            *lookup_data.verify_bitwise_xor_8_2 = [
+-                M31_112558620,
+-                split_16_low_part_size_8_output_tmp_b1429_3[0],
+-                split_16_low_part_size_8_output_tmp_b1429_7[0],
+-                xor_col18,
+-            ];
++            *lookup_data.verify_bitwise_xor_8_2 = XorLookup::new(
++                M31(112558620),
++                [
++                    split_16_low_part_size_8_output_tmp_b1429_3[0],
++                    split_16_low_part_size_8_output_tmp_b1429_7[0],
++                    xor_col18,
++                ],
++            );
+
+             // Bitwise Xor Num Bits 8.
+
+@@ -287,73 +275,60 @@ fn write_trace_simd(
+                 ^ (PackedUInt16::from_m31(ms_8_bits_col11)));
+             let xor_col19 = xor_tmp_b1429_22.as_m31();
+             *row[19] = xor_col19;
+-            *sub_component_inputs.verify_bitwise_xor_8[3] =
+-                [ms_8_bits_col9, ms_8_bits_col11, xor_col19];
+             *lookup_data.verify_bitwise_xor_8_3 =
+-                [M31_112558620, ms_8_bits_col9, ms_8_bits_col11, xor_col19];
+-
+-            *sub_component_inputs.verify_bitwise_xor_8[4] = [
+-                xor_col16,
+-                split_16_low_part_size_8_output_tmp_b1429_9[0],
+-                split_16_low_part_size_8_output_tmp_b1429_13[0],
+-            ];
+-            *lookup_data.verify_bitwise_xor_8_4 = [
+-                M31_112558620,
+-                xor_col16,
+-                split_16_low_part_size_8_output_tmp_b1429_9[0],
+-                split_16_low_part_size_8_output_tmp_b1429_13[0],
+-            ];
+-            *sub_component_inputs.verify_bitwise_xor_8[5] =
+-                [xor_col17, ms_8_bits_col12, ms_8_bits_col14];
++                XorLookup::new(M31(112558620), [ms_8_bits_col9, ms_8_bits_col11, xor_col19]);
++
++            *lookup_data.verify_bitwise_xor_8_4 = XorLookup::new(
++                M31(112558620),
++                [
++                    xor_col16,
++                    split_16_low_part_size_8_output_tmp_b1429_9[0],
++                    split_16_low_part_size_8_output_tmp_b1429_13[0],
++                ],
++            );
+             *lookup_data.verify_bitwise_xor_8_5 =
+-                [M31_112558620, xor_col17, ms_8_bits_col12, ms_8_bits_col14];
+-            *sub_component_inputs.verify_bitwise_xor_8[6] = [
+-                xor_col18,
+-                split_16_low_part_size_8_output_tmp_b1429_11[0],
+-                split_16_low_part_size_8_output_tmp_b1429_15[0],
+-            ];
+-            *lookup_data.verify_bitwise_xor_8_6 = [
+-                M31_112558620,
+-                xor_col18,
+-                split_16_low_part_size_8_output_tmp_b1429_11[0],
+-                split_16_low_part_size_8_output_tmp_b1429_15[0],
+-            ];
+-            *sub_component_inputs.verify_bitwise_xor_8[7] =
+-                [xor_col19, ms_8_bits_col13, ms_8_bits_col15];
++                XorLookup::new(M31(112558620), [xor_col17, ms_8_bits_col12, ms_8_bits_col14]);
++            *lookup_data.verify_bitwise_xor_8_6 = XorLookup::new(
++                M31(112558620),
++                [
++                    xor_col18,
++                    split_16_low_part_size_8_output_tmp_b1429_11[0],
++                    split_16_low_part_size_8_output_tmp_b1429_15[0],
++                ],
++            );
+             *lookup_data.verify_bitwise_xor_8_7 =
+-                [M31_112558620, xor_col19, ms_8_bits_col13, ms_8_bits_col15];
++                XorLookup::new(M31(112558620), [xor_col19, ms_8_bits_col13, ms_8_bits_col15]);
+
+             *lookup_data.gate_0 =
+-                [M31_378353459, triple_xor_input_addr_0, input_a_limb_0_col0, input_a_limb_1_col1];
++                GateLookup::new(triple_xor_input_addr_0, input_a_limb_0_col0, input_a_limb_1_col1);
+             *lookup_data.gate_1 =
+-                [M31_378353459, triple_xor_input_addr_1, input_b_limb_0_col2, input_b_limb_1_col3];
++                GateLookup::new(triple_xor_input_addr_1, input_b_limb_0_col2, input_b_limb_1_col3);
+             *lookup_data.gate_2 =
+-                [M31_378353459, triple_xor_input_addr_2, input_c_limb_0_col4, input_c_limb_1_col5];
+-            *lookup_data.gate_3 = [
+-                M31_378353459,
++                GateLookup::new(triple_xor_input_addr_2, input_c_limb_0_col4, input_c_limb_1_col5);
++            *lookup_data.gate_3 = GateLookup::new(
+                 triple_xor_output_addr,
+                 input_a_xor_b_xor_c_limb_0_col6,
+                 input_a_xor_b_xor_c_limb_1_col7,
+-            ];
++            );
+             *lookup_data.mults_0 = mults[row_index];
+         });
+-    (trace, lookup_data, sub_component_inputs)
++    (trace, lookup_data)
+ }
+
+ #[derive(Uninitialized, IterMut, ParIterMut)]
+ struct LookupData {
+-    gate_0: Vec<[PackedM31; 4]>,
+-    gate_1: Vec<[PackedM31; 4]>,
+-    gate_2: Vec<[PackedM31; 4]>,
+-    gate_3: Vec<[PackedM31; 4]>,
+-    verify_bitwise_xor_8_0: Vec<[PackedM31; 4]>,
+-    verify_bitwise_xor_8_1: Vec<[PackedM31; 4]>,
+-    verify_bitwise_xor_8_2: Vec<[PackedM31; 4]>,
+-    verify_bitwise_xor_8_3: Vec<[PackedM31; 4]>,
+-    verify_bitwise_xor_8_4: Vec<[PackedM31; 4]>,
+-    verify_bitwise_xor_8_5: Vec<[PackedM31; 4]>,
+-    verify_bitwise_xor_8_6: Vec<[PackedM31; 4]>,
+-    verify_bitwise_xor_8_7: Vec<[PackedM31; 4]>,
++    gate_0: Vec<GateLookup>,
++    gate_1: Vec<GateLookup>,
++    gate_2: Vec<GateLookup>,
++    gate_3: Vec<GateLookup>,
++    verify_bitwise_xor_8_0: Vec<XorLookup>,
++    verify_bitwise_xor_8_1: Vec<XorLookup>,
++    verify_bitwise_xor_8_2: Vec<XorLookup>,
++    verify_bitwise_xor_8_3: Vec<XorLookup>,
++    verify_bitwise_xor_8_4: Vec<XorLookup>,
++    verify_bitwise_xor_8_5: Vec<XorLookup>,
++    verify_bitwise_xor_8_6: Vec<XorLookup>,
++    verify_bitwise_xor_8_7: Vec<XorLookup>,
+     mults_0: Vec<PackedM31>,
+ }
+
+@@ -377,8 +352,8 @@ impl InteractionClaimGenerator {
+         )
+             .into_par_iter()
+             .for_each(|(writer, values0, values1)| {
+-                let denom0: PackedQM31 = common_lookup_elements.combine(values0);
+-                let denom1: PackedQM31 = common_lookup_elements.combine(values1);
++                let denom0: PackedQM31 = common_lookup_elements.combine(&values0.expand());
++                let denom1: PackedQM31 = common_lookup_elements.combine(&values1.expand());
+                 writer.write_frac(denom0 + denom1, denom0 * denom1);
+             });
+         col_gen.finalize_col();
+@@ -391,8 +366,8 @@ impl InteractionClaimGenerator {
+         )
+             .into_par_iter()
+             .for_each(|(writer, values0, values1)| {
+-                let denom0: PackedQM31 = common_lookup_elements.combine(values0);
+-                let denom1: PackedQM31 = common_lookup_elements.combine(values1);
++                let denom0: PackedQM31 = common_lookup_elements.combine(&values0.expand());
++                let denom1: PackedQM31 = common_lookup_elements.combine(&values1.expand());
+                 writer.write_frac(denom0 + denom1, denom0 * denom1);
+             });
+         col_gen.finalize_col();
+@@ -405,8 +380,8 @@ impl InteractionClaimGenerator {
+         )
+             .into_par_iter()
+             .for_each(|(writer, values0, values1)| {
+-                let denom0: PackedQM31 = common_lookup_elements.combine(values0);
+-                let denom1: PackedQM31 = common_lookup_elements.combine(values1);
++                let denom0: PackedQM31 = common_lookup_elements.combine(&values0.expand());
++                let denom1: PackedQM31 = common_lookup_elements.combine(&values1.expand());
+                 writer.write_frac(denom0 + denom1, denom0 * denom1);
+             });
+         col_gen.finalize_col();
+@@ -419,8 +394,8 @@ impl InteractionClaimGenerator {
+         )
+             .into_par_iter()
+             .for_each(|(writer, values0, values1)| {
+-                let denom0: PackedQM31 = common_lookup_elements.combine(values0);
+-                let denom1: PackedQM31 = common_lookup_elements.combine(values1);
++                let denom0: PackedQM31 = common_lookup_elements.combine(&values0.expand());
++                let denom1: PackedQM31 = common_lookup_elements.combine(&values1.expand());
+                 writer.write_frac(denom0 + denom1, denom0 * denom1);
+             });
+         col_gen.finalize_col();
+@@ -429,8 +404,8 @@ impl InteractionClaimGenerator {
+         (col_gen.par_iter_mut(), &self.lookup_data.gate_0, &self.lookup_data.gate_1)
+             .into_par_iter()
+             .for_each(|(writer, values0, values1)| {
+-                let denom0: PackedQM31 = common_lookup_elements.combine(values0);
+-                let denom1: PackedQM31 = common_lookup_elements.combine(values1);
++                let denom0: PackedQM31 = common_lookup_elements.combine(&values0.expand());
++                let denom1: PackedQM31 = common_lookup_elements.combine(&values1.expand());
+                 writer.write_frac(denom0 + denom1, denom0 * denom1);
+             });
+         col_gen.finalize_col();
+@@ -444,8 +419,8 @@ impl InteractionClaimGenerator {
+         )
+             .into_par_iter()
+             .for_each(|(writer, values0, values1, &mults_0)| {
+-                let denom0: PackedQM31 = common_lookup_elements.combine(values0);
+-                let denom1: PackedQM31 = common_lookup_elements.combine(values1);
++                let denom0: PackedQM31 = common_lookup_elements.combine(&values0.expand());
++                let denom1: PackedQM31 = common_lookup_elements.combine(&values1.expand());
+                 writer.write_frac(denom1 - denom0 * mults_0, denom0 * denom1);
+             });
+         col_gen.finalize_col();
+diff --git a/crates/circuit_prover/src/witness/components/verify_bitwise_xor_4.rs b/crates/circuit_prover/src/witness/components/verify_bitwise_xor_4.rs
+index 2e78032e..b41b2ab0 100644
+--- a/crates/circuit_prover/src/witness/components/verify_bitwise_xor_4.rs
++++ b/crates/circuit_prover/src/witness/components/verify_bitwise_xor_4.rs
+@@ -9,7 +9,7 @@ pub type PackedInputType = [PackedM31; 3];
+
+ pub struct ClaimGenerator {
+     pub mults: [AtomicMultiplicityColumn; 1],
+-    input_to_row: HashMap<[M31; 3], usize>,
++    input_to_row: XorRows,
+     preprocessed_trace: Arc<PreProcessedTrace>,
+ }
+
+@@ -24,7 +24,7 @@ impl ClaimGenerator {
+
+         Self {
+             mults,
+-            input_to_row: make_input_to_row(&preprocessed_trace, column_ids),
++            input_to_row: XorRows::new(&preprocessed_trace, column_ids, LOG_SIZE),
+             preprocessed_trace,
+         }
+     }
+@@ -41,7 +41,7 @@ impl ClaimGenerator {
+
+     pub fn add_input(&self, input: &InputType, relation_index: usize) {
+         self.mults[relation_index]
+-            .increase_at((*self.input_to_row.get(input).unwrap()).try_into().unwrap());
++            .increase_at(self.input_to_row.row(input));
+     }
+
+     pub fn add_packed_inputs(&self, packed_inputs: &[PackedInputType], relation_index: usize) {
+diff --git a/crates/circuit_prover/src/witness/components/verify_bitwise_xor_7.rs b/crates/circuit_prover/src/witness/components/verify_bitwise_xor_7.rs
+index daae1f04..e294ed99 100644
+--- a/crates/circuit_prover/src/witness/components/verify_bitwise_xor_7.rs
++++ b/crates/circuit_prover/src/witness/components/verify_bitwise_xor_7.rs
+@@ -9,7 +9,7 @@ pub type PackedInputType = [PackedM31; 3];
+
+ pub struct ClaimGenerator {
+     pub mults: [AtomicMultiplicityColumn; 1],
+-    input_to_row: HashMap<[M31; 3], usize>,
++    input_to_row: XorRows,
+     preprocessed_trace: Arc<PreProcessedTrace>,
+ }
+
+@@ -24,7 +24,7 @@ impl ClaimGenerator {
+
+         Self {
+             mults,
+-            input_to_row: make_input_to_row(&preprocessed_trace, column_ids),
++            input_to_row: XorRows::new(&preprocessed_trace, column_ids, LOG_SIZE),
+             preprocessed_trace,
+         }
+     }
+@@ -41,7 +41,7 @@ impl ClaimGenerator {
+
+     pub fn add_input(&self, input: &InputType, relation_index: usize) {
+         self.mults[relation_index]
+-            .increase_at((*self.input_to_row.get(input).unwrap()).try_into().unwrap());
++            .increase_at(self.input_to_row.row(input));
+     }
+
+     pub fn add_packed_inputs(&self, packed_inputs: &[PackedInputType], relation_index: usize) {
+diff --git a/crates/circuit_prover/src/witness/components/verify_bitwise_xor_8.rs b/crates/circuit_prover/src/witness/components/verify_bitwise_xor_8.rs
+index 7e0077b9..c1ce4ab5 100644
+--- a/crates/circuit_prover/src/witness/components/verify_bitwise_xor_8.rs
++++ b/crates/circuit_prover/src/witness/components/verify_bitwise_xor_8.rs
+@@ -9,7 +9,7 @@ pub type PackedInputType = [PackedM31; 3];
+
+ pub struct ClaimGenerator {
+     pub mults: [AtomicMultiplicityColumn; 2],
+-    input_to_row: HashMap<[M31; 3], usize>,
++    input_to_row: XorRows,
+     preprocessed_trace: Arc<PreProcessedTrace>,
+ }
+
+@@ -23,7 +23,7 @@ impl ClaimGenerator {
+         ];
+         Self {
+             mults,
+-            input_to_row: make_input_to_row(&preprocessed_trace, column_ids),
++            input_to_row: XorRows::new(&preprocessed_trace, column_ids, LOG_SIZE),
+             preprocessed_trace,
+         }
+     }
+@@ -40,7 +40,7 @@ impl ClaimGenerator {
+
+     pub fn add_input(&self, input: &InputType, relation_index: usize) {
+         self.mults[relation_index]
+-            .increase_at((*self.input_to_row.get(input).unwrap()).try_into().unwrap());
++            .increase_at(self.input_to_row.row(input));
+     }
+
+     pub fn add_packed_inputs(&self, packed_inputs: &[PackedInputType], relation_index: usize) {
+diff --git a/crates/circuit_prover/src/witness/components/verify_bitwise_xor_9.rs b/crates/circuit_prover/src/witness/components/verify_bitwise_xor_9.rs
+index dae2c014..f328d798 100644
+--- a/crates/circuit_prover/src/witness/components/verify_bitwise_xor_9.rs
++++ b/crates/circuit_prover/src/witness/components/verify_bitwise_xor_9.rs
+@@ -9,7 +9,7 @@ pub type PackedInputType = [PackedM31; 3];
+
+ pub struct ClaimGenerator {
+     pub mults: [AtomicMultiplicityColumn; 1],
+-    input_to_row: HashMap<[M31; 3], usize>,
++    input_to_row: XorRows,
+     preprocessed_trace: Arc<PreProcessedTrace>,
+ }
+
+@@ -24,7 +24,7 @@ impl ClaimGenerator {
+
+         Self {
+             mults,
+-            input_to_row: make_input_to_row(&preprocessed_trace, column_ids),
++            input_to_row: XorRows::new(&preprocessed_trace, column_ids, LOG_SIZE),
+             preprocessed_trace,
+         }
+     }
+@@ -41,7 +41,7 @@ impl ClaimGenerator {
+
+     pub fn add_input(&self, input: &InputType, relation_index: usize) {
+         self.mults[relation_index]
+-            .increase_at((*self.input_to_row.get(input).unwrap()).try_into().unwrap());
++            .increase_at(self.input_to_row.row(input));
+     }
+
+     pub fn add_packed_inputs(&self, packed_inputs: &[PackedInputType], relation_index: usize) {
+diff --git a/crates/circuit_prover/src/witness/trace.rs b/crates/circuit_prover/src/witness/trace.rs
+index a7f15ae2..00761bc6 100644
+--- a/crates/circuit_prover/src/witness/trace.rs
++++ b/crates/circuit_prover/src/witness/trace.rs
+@@ -15,6 +15,7 @@ use stwo::core::fields::qm31::QM31;
+ use stwo::prover::TreeBuilder;
+ use stwo::prover::backend::BackendForChannel;
+ use stwo::prover::backend::simd::SimdBackend;
++use stwo::prover::mempool::BaseColumnPool;
+ use stwo::prover::poly::circle::PolyOps;
+ use stwo::prover::poly::twiddles::TwiddleTree;
+
+@@ -38,6 +39,7 @@ pub fn write_trace<MC: MerkleChannel>(
+ where
+     SimdBackend: BackendForChannel<MC>,
+ {
++    let pool = BaseColumnPool::<SimdBackend>::new();
+     let preprocessed_trace_ref = preprocessed_trace.as_ref();
+
+     // Parent scope: eq/qm31_ops traces run as spawns alongside everything else.
+@@ -72,13 +74,13 @@ where
+                 preprocessed_trace_ref,
+                 &trace_generator.qm31_ops_trace_generator,
+             );
+-            let polys = SimdBackend::interpolate_columns(trace.to_evals(), twiddles);
++            let polys = SimdBackend::interpolate_columns_pooled(trace.to_evals(), twiddles, &pool);
+             qm31_ops_result.write((polys, log_size, lookup_data));
+         });
+         s.spawn(|_| {
+             let (trace, log_size, lookup_data) =
+                 eq::write_trace(context_values, preprocessed_trace_ref);
+-            let polys = SimdBackend::interpolate_columns(trace.to_evals(), twiddles);
++            let polys = SimdBackend::interpolate_columns_pooled(trace.to_evals(), twiddles, &pool);
+             eq_result.write((polys, log_size, lookup_data));
+         });
+
+@@ -163,47 +165,47 @@ where
+         s.spawn(|_| {
+             let trace = unsafe { triple_xor_trace_data.assume_init() };
+             triple_xor_polys_result
+-                .write(SimdBackend::interpolate_columns(trace.to_evals(), twiddles));
++                .write(SimdBackend::interpolate_columns_pooled(trace.to_evals(), twiddles, &pool));
+         });
+         s.spawn(|_| {
+             let trace = unsafe { m_31_to_u_32_trace_data.assume_init() };
+             m_31_to_u_32_polys_result
+-                .write(SimdBackend::interpolate_columns(trace.to_evals(), twiddles));
++                .write(SimdBackend::interpolate_columns_pooled(trace.to_evals(), twiddles, &pool));
+         });
+         s.spawn(|_| {
+             let trace = unsafe { blake_g_gate_trace_data.assume_init() };
+             blake_g_gate_polys_result
+-                .write(SimdBackend::interpolate_columns(trace.to_evals(), twiddles));
++                .write(SimdBackend::interpolate_columns_pooled(trace.to_evals(), twiddles, &pool));
+         });
+         s.spawn(|_| {
+             let (trace, _claim, interaction_claim_gen) = verify_bitwise_xor_8_state.write_trace();
+-            let polys = SimdBackend::interpolate_columns(trace.to_evals(), twiddles);
++            let polys = SimdBackend::interpolate_columns_pooled(trace.to_evals(), twiddles, &pool);
+             verify_bitwise_xor_8_result.write((polys, interaction_claim_gen));
+         });
+         s.spawn(|_| {
+             let (trace, _claim, interaction_claim_gen) = verify_bitwise_xor_12_state.write_trace();
+             // verify_bitwise_xor_12 returns Vec<CircleEvaluation> directly, not ComponentTrace.
+-            let polys = SimdBackend::interpolate_columns(trace, twiddles);
++            let polys = SimdBackend::interpolate_columns_pooled(trace, twiddles, &pool);
+             verify_bitwise_xor_12_result.write((polys, interaction_claim_gen));
+         });
+         s.spawn(|_| {
+             let (trace, _claim, interaction_claim_gen) = verify_bitwise_xor_4_state.write_trace();
+-            let polys = SimdBackend::interpolate_columns(trace.to_evals(), twiddles);
++            let polys = SimdBackend::interpolate_columns_pooled(trace.to_evals(), twiddles, &pool);
+             verify_bitwise_xor_4_result.write((polys, interaction_claim_gen));
+         });
+         s.spawn(|_| {
+             let (trace, _claim, interaction_claim_gen) = verify_bitwise_xor_7_state.write_trace();
+-            let polys = SimdBackend::interpolate_columns(trace.to_evals(), twiddles);
++            let polys = SimdBackend::interpolate_columns_pooled(trace.to_evals(), twiddles, &pool);
+             verify_bitwise_xor_7_result.write((polys, interaction_claim_gen));
+         });
+         s.spawn(|_| {
+             let (trace, _claim, interaction_claim_gen) = verify_bitwise_xor_9_state.write_trace();
+-            let polys = SimdBackend::interpolate_columns(trace.to_evals(), twiddles);
++            let polys = SimdBackend::interpolate_columns_pooled(trace.to_evals(), twiddles, &pool);
+             verify_bitwise_xor_9_result.write((polys, interaction_claim_gen));
+         });
+         s.spawn(|_| {
+             let (trace, _claim, interaction_claim_gen) = range_check_16_state.write_trace();
+-            let polys = SimdBackend::interpolate_columns(trace.to_evals(), twiddles);
++            let polys = SimdBackend::interpolate_columns_pooled(trace.to_evals(), twiddles, &pool);
+             range_check_16_result.write((polys, interaction_claim_gen));
+         });
+     });
+@@ -320,6 +322,7 @@ pub fn write_interaction_trace<MC: MerkleChannel>(
+ where
+     SimdBackend: BackendForChannel<MC>,
+ {
++    let pool = BaseColumnPool::<SimdBackend>::new();
+     // Extract log sizes before parallel section.
+     let eq_log_size = component_log_sizes.eq;
+     let qm31_ops_log_size = component_log_sizes.qm_31_ops;
+@@ -351,7 +354,7 @@ where
+                 eq_lookup_data,
+                 &interaction_elements.common_lookup_elements,
+             );
+-            all_polys.eq = SimdBackend::interpolate_columns(trace, twiddles);
++            all_polys.eq = SimdBackend::interpolate_columns_pooled(trace, twiddles, &pool);
+             claimed_sums.eq = claimed_sum;
+         });
+         s.spawn(|_| {
+@@ -360,61 +363,61 @@ where
+                 qm31_ops_lookup_data,
+                 &interaction_elements.common_lookup_elements,
+             );
+-            all_polys.qm_31_ops = SimdBackend::interpolate_columns(trace, twiddles);
++            all_polys.qm_31_ops = SimdBackend::interpolate_columns_pooled(trace, twiddles, &pool);
+             claimed_sums.qm_31_ops = claimed_sum;
+         });
+         s.spawn(|_| {
+             let (trace, claim) =
+                 triple_xor.write_interaction_trace(&interaction_elements.common_lookup_elements);
+-            all_polys.triple_xor = SimdBackend::interpolate_columns(trace, twiddles);
++            all_polys.triple_xor = SimdBackend::interpolate_columns_pooled(trace, twiddles, &pool);
+             claimed_sums.triple_xor = claim.claimed_sum;
+         });
+         s.spawn(|_| {
+             let (trace, claim) =
+                 m_31_to_u_32.write_interaction_trace(&interaction_elements.common_lookup_elements);
+-            all_polys.m_31_to_u_32 = SimdBackend::interpolate_columns(trace, twiddles);
++            all_polys.m_31_to_u_32 = SimdBackend::interpolate_columns_pooled(trace, twiddles, &pool);
+             claimed_sums.m_31_to_u_32 = claim.claimed_sum;
+         });
+         s.spawn(|_| {
+             let (trace, claim) =
+                 blake_g_gate.write_interaction_trace(&interaction_elements.common_lookup_elements);
+-            all_polys.blake_g_gate = SimdBackend::interpolate_columns(trace, twiddles);
++            all_polys.blake_g_gate = SimdBackend::interpolate_columns_pooled(trace, twiddles, &pool);
+             claimed_sums.blake_g_gate = claim.claimed_sum;
+         });
+         s.spawn(|_| {
+             let (trace, claim) = verify_bitwise_xor_8
+                 .write_interaction_trace(&interaction_elements.common_lookup_elements);
+-            all_polys.verify_bitwise_xor_8 = SimdBackend::interpolate_columns(trace, twiddles);
++            all_polys.verify_bitwise_xor_8 = SimdBackend::interpolate_columns_pooled(trace, twiddles, &pool);
+             claimed_sums.verify_bitwise_xor_8 = claim.claimed_sum;
+         });
+         s.spawn(|_| {
+             let (trace, claim) = verify_bitwise_xor_12
+                 .write_interaction_trace(&interaction_elements.common_lookup_elements);
+-            all_polys.verify_bitwise_xor_12 = SimdBackend::interpolate_columns(trace, twiddles);
++            all_polys.verify_bitwise_xor_12 = SimdBackend::interpolate_columns_pooled(trace, twiddles, &pool);
+             claimed_sums.verify_bitwise_xor_12 = claim.claimed_sum;
+         });
+         s.spawn(|_| {
+             let (trace, claim) = verify_bitwise_xor_4
+                 .write_interaction_trace(&interaction_elements.common_lookup_elements);
+-            all_polys.verify_bitwise_xor_4 = SimdBackend::interpolate_columns(trace, twiddles);
++            all_polys.verify_bitwise_xor_4 = SimdBackend::interpolate_columns_pooled(trace, twiddles, &pool);
+             claimed_sums.verify_bitwise_xor_4 = claim.claimed_sum;
+         });
+         s.spawn(|_| {
+             let (trace, claim) = verify_bitwise_xor_7
+                 .write_interaction_trace(&interaction_elements.common_lookup_elements);
+-            all_polys.verify_bitwise_xor_7 = SimdBackend::interpolate_columns(trace, twiddles);
++            all_polys.verify_bitwise_xor_7 = SimdBackend::interpolate_columns_pooled(trace, twiddles, &pool);
+             claimed_sums.verify_bitwise_xor_7 = claim.claimed_sum;
+         });
+         s.spawn(|_| {
+             let (trace, claim) = verify_bitwise_xor_9
+                 .write_interaction_trace(&interaction_elements.common_lookup_elements);
+-            all_polys.verify_bitwise_xor_9 = SimdBackend::interpolate_columns(trace, twiddles);
++            all_polys.verify_bitwise_xor_9 = SimdBackend::interpolate_columns_pooled(trace, twiddles, &pool);
+             claimed_sums.verify_bitwise_xor_9 = claim.claimed_sum;
+         });
+         s.spawn(|_| {
+             let (trace, claim) = range_check_16
+                 .write_interaction_trace(&interaction_elements.common_lookup_elements);
+-            all_polys.range_check_16 = SimdBackend::interpolate_columns(trace, twiddles);
++            all_polys.range_check_16 = SimdBackend::interpolate_columns_pooled(trace, twiddles, &pool);
+             claimed_sums.range_check_16 = claim.claimed_sum;
+         });
+     });
 diff --git a/crates/circuits/src/context.rs b/crates/circuits/src/context.rs
 index 0c2d5e50..ae4ad4e7 100644
 --- a/crates/circuits/src/context.rs
@@ -1144,7 +3282,7 @@ index 9161151a..923fc804 100644
 -pub const CIRCUIT_STORE_POLYNOMIALS_COEFFICIENTS: bool = true;
 +pub const CIRCUIT_STORE_POLYNOMIALS_COEFFICIENTS: bool = false;
 diff --git a/crates/privacy_prove/src/lib.rs b/crates/privacy_prove/src/lib.rs
-index da8b88a7..089d4f20 100644
+index da8b88a7..d68ba440 100644
 --- a/crates/privacy_prove/src/lib.rs
 +++ b/crates/privacy_prove/src/lib.rs
 @@ -7,7 +7,7 @@ use std::error::Error;
@@ -1273,7 +3411,25 @@ index da8b88a7..089d4f20 100644
          cairo_verifier_config,
          circuit_preprocessed_tree,
          preprocessed_circuit,
-@@ -206,16 +202,33 @@ pub fn privacy_recursive_prove(
+@@ -196,6 +192,17 @@ pub fn privacy_recursive_prove_large(pie: CairoPie) -> Result<PrivacyProofOutput
+     build_privacy_proof_output(proof, &preprocessed_root, output_preimage)
+ }
+
++// macOS keeps freed allocations between proofs. Ask malloc to release unused
++// pages at phase boundaries, outside the per-stripe and per-column loops.
++#[cfg(target_os = "macos")]
++fn release_unused_pages() {
++    unsafe extern "C" {
++        fn malloc_zone_pressure_relief(zone: *mut core::ffi::c_void, goal: usize) -> usize;
++    }
++    // SAFETY: malloc/malloc.h specifies null for all zones and zero for maximum relief.
++    unsafe { malloc_zone_pressure_relief(core::ptr::null_mut(), 0) };
++}
++
+ pub fn privacy_recursive_prove(
+     pie: CairoPie,
+     precomputes: Arc<RecursiveProverPrecomputes>,
+@@ -206,16 +213,35 @@ pub fn privacy_recursive_prove(
      let (prover_input, output_preimage) = run_privacy_bootloader(pie)?;
 
      info!("Generate the cairo proof");
@@ -1305,10 +3461,12 @@ index da8b88a7..089d4f20 100644
      info!("Prepare the cairo proof for the cairo-circuit verifier");
      let (proof, serialized_aux_data) = prepare_cairo_proof_for_circuit_verifier(&cairo_proof);
 +    drop(cairo_proof);
++    #[cfg(target_os = "macos")]
++    release_unused_pages();
 
      info!("Build the cairo-circuit verifier context");
      let output_hash = compute_privacy_bootloader_output_hash(&output_preimage);
-@@ -229,10 +242,10 @@ pub fn privacy_recursive_prove(
+@@ -229,10 +255,10 @@ pub fn privacy_recursive_prove(
          return Err("Circuit is not valid".into());
      };
      pad_context(&mut context);
@@ -1321,6 +3479,15 @@ index da8b88a7..089d4f20 100644
          &precomputes.base_column_pool,
          &precomputes.twiddles,
          &precomputes.preprocessed_circuit,
+@@ -247,6 +273,8 @@ pub fn privacy_recursive_prove(
+     info!("Serialize and compress the proof");
+     let mut proof_bytes: Vec<u8> = vec![];
+     proof_qm31s.serialize(&mut proof_bytes);
++    #[cfg(target_os = "macos")]
++    release_unused_pages();
+
+     build_privacy_proof_output(
+         proof_bytes,
 diff --git a/crates/prover/src/debug_tools/relation_tracker.rs b/crates/prover/src/debug_tools/relation_tracker.rs
 index 683e3aff..f2bf074a 100644
 --- a/crates/prover/src/debug_tools/relation_tracker.rs
@@ -1809,7 +3976,7 @@ index 057d6f22..a625a252 100644
          }
          Some(prev)
 diff --git a/crates/stwo/src/prover/backend/simd/blake2s.rs b/crates/stwo/src/prover/backend/simd/blake2s.rs
-index 818d38e9..ac2dd0e6 100644
+index 818d38e9..5109a348 100644
 --- a/crates/stwo/src/prover/backend/simd/blake2s.rs
 +++ b/crates/stwo/src/prover/backend/simd/blake2s.rs
 @@ -3,7 +3,7 @@
@@ -1817,11 +3984,56 @@ index 818d38e9..ac2dd0e6 100644
  use std::array;
  use std::mem::transmute;
 -use std::simd::u32x16;
-+use std::simd::{simd_swizzle, u32x8, u32x16};
++use std::simd::{Simd, u32x16};
 
  use bytemuck::cast_slice;
  use itertools::Itertools;
-@@ -339,57 +339,122 @@ pub fn untranspose_states(mut states: [u32x16; 8]) -> [u32x16; 8] {
+@@ -146,7 +146,20 @@ pub const ZEROS: u32x16 = u32x16::splat(0);
+
+ // `t` is the number of compressed bytes including the current block.
+ pub fn compress_unfinalized(state: [u32x16; 8], chunk: [u32x16; 16], t: u64) -> [u32x16; 8] {
+-    compress16(
++    compress_unfinalized_by_ref(&state, &chunk, t)
++}
++
++pub fn compress_finalize(state: [u32x16; 8], last_block: [u32x16; 16], t: u64) -> [u32x16; 8] {
++    compress_finalize_by_ref(&state, &last_block, t)
++}
++
++#[inline(always)]
++pub(super) fn compress_unfinalized_by_ref(
++    state: &[u32x16; 8],
++    chunk: &[u32x16; 16],
++    t: u64,
++) -> [u32x16; 8] {
++    compress16_by_ref(
+         state,
+         chunk,
+         u32x16::splat(t as u32),
+@@ -157,8 +170,20 @@ pub fn compress_unfinalized(state: [u32x16; 8], chunk: [u32x16; 16], t: u64) ->
+     )
+ }
+
+-pub fn compress_finalize(state: [u32x16; 8], last_block: [u32x16; 16], t: u64) -> [u32x16; 8] {
+-    compress16(state, last_block, u32x16::splat(t as u32), ZEROS, u32x16::splat(0xFFFFFFFF), ZEROS)
++#[inline(always)]
++pub(super) fn compress_finalize_by_ref(
++    state: &[u32x16; 8],
++    last_block: &[u32x16; 16],
++    t: u64,
++) -> [u32x16; 8] {
++    compress16_by_ref(
++        state,
++        last_block,
++        u32x16::splat(t as u32),
++        ZEROS,
++        u32x16::splat(0xFFFFFFFF),
++        ZEROS,
++    )
+ }
+
+ /// Compresses and finalizes 16 instances of BLAKE2s.
+@@ -339,57 +364,133 @@ pub fn untranspose_states(mut states: [u32x16; 8]) -> [u32x16; 8] {
      states
  }
 
@@ -1829,46 +4041,46 @@ index 818d38e9..ac2dd0e6 100644
 -pub fn compress16(
 -    h_vecs: [u32x16; 8],
 -    msg_vecs: [u32x16; 16],
-+/// Applies [`u32::rotate_right(N)`] to each element of the 8-lane vector.
++// Match the frontier's eight lanes on AVX2 and use four on NEON.
++const GROUP_LANES: usize = if cfg!(target_arch = "aarch64") { 4 } else { 8 };
++type Word = Simd<u32, GROUP_LANES>;
++
 +#[inline(always)]
-+fn rotate8<const N: u32>(x: u32x8) -> u32x8 {
++fn rotate_word<const N: u32>(x: Word) -> Word {
 +    (x >> N) | (x << (u32::BITS - N))
 +}
 +
-+/// One BLAKE2s `G` mixing step on an 8-lane slice of the state.
++/// One BLAKE2s `G` mixing step on one group of the state.
 +#[inline(always)]
-+fn g8(v: &mut [u32x8; 16], a: usize, b: usize, c: usize, d: usize, x: u32x8, y: u32x8) {
++fn mix_group(v: &mut [Word; 16], a: usize, b: usize, c: usize, d: usize, x: Word, y: Word) {
 +    v[a] = v[a] + v[b] + x;
-+    v[d] = rotate8::<16>(v[d] ^ v[a]);
++    v[d] = rotate_word::<16>(v[d] ^ v[a]);
 +    v[c] += v[d];
-+    v[b] = rotate8::<12>(v[b] ^ v[c]);
++    v[b] = rotate_word::<12>(v[b] ^ v[c]);
 +    v[a] = v[a] + v[b] + y;
-+    v[d] = rotate8::<8>(v[d] ^ v[a]);
++    v[d] = rotate_word::<8>(v[d] ^ v[a]);
 +    v[c] += v[d];
-+    v[b] = rotate8::<7>(v[b] ^ v[c]);
++    v[b] = rotate_word::<7>(v[b] ^ v[c]);
 +}
 +
-+/// One BLAKE2s round `R` on an 8-lane slice of the state.
++/// One BLAKE2s round `R` on one group of the state.
 +#[inline(always)]
-+fn round8<const R: usize>(v: &mut [u32x8; 16], m: &[u32x8; 16]) {
++fn round_group<const R: usize>(v: &mut [Word; 16], m: &[Word; 16]) {
 +    let s = &SIGMA[R];
-+    g8(v, 0, 4, 8, 12, m[s[0] as usize], m[s[1] as usize]);
-+    g8(v, 1, 5, 9, 13, m[s[2] as usize], m[s[3] as usize]);
-+    g8(v, 2, 6, 10, 14, m[s[4] as usize], m[s[5] as usize]);
-+    g8(v, 3, 7, 11, 15, m[s[6] as usize], m[s[7] as usize]);
-+    g8(v, 0, 5, 10, 15, m[s[8] as usize], m[s[9] as usize]);
-+    g8(v, 1, 6, 11, 12, m[s[10] as usize], m[s[11] as usize]);
-+    g8(v, 2, 7, 8, 13, m[s[12] as usize], m[s[13] as usize]);
-+    g8(v, 3, 4, 9, 14, m[s[14] as usize], m[s[15] as usize]);
++    mix_group(v, 0, 4, 8, 12, m[s[0] as usize], m[s[1] as usize]);
++    mix_group(v, 1, 5, 9, 13, m[s[2] as usize], m[s[3] as usize]);
++    mix_group(v, 2, 6, 10, 14, m[s[4] as usize], m[s[5] as usize]);
++    mix_group(v, 3, 7, 11, 15, m[s[6] as usize], m[s[7] as usize]);
++    mix_group(v, 0, 5, 10, 15, m[s[8] as usize], m[s[9] as usize]);
++    mix_group(v, 1, 6, 11, 12, m[s[10] as usize], m[s[11] as usize]);
++    mix_group(v, 2, 7, 8, 13, m[s[12] as usize], m[s[13] as usize]);
++    mix_group(v, 3, 4, 9, 14, m[s[14] as usize], m[s[15] as usize]);
 +}
 +
-+/// Compresses the low (`HI == false`) or high (`HI == true`) 8 of the 16 BLAKE2s instances.
-+///
-+/// A full 16-word state of 8-lane vectors exactly fills the 16 AVX2 vector registers, whereas the
-+/// 16-lane state needs twice as many and spills on every step. Running the two halves one after
-+/// the other keeps each of them in registers; the result is bit-identical.
++// A group keeps the round state in native vectors and avoids spilling wide temporaries.
 +#[inline(never)]
-+fn compress16_8lane<const HI: bool>(
++fn compress_group(
++    group: usize,
 +    h_vecs: &[u32x16; 8],
 +    msg_vecs: &[u32x16; 16],
      count_low: u32x16,
@@ -1876,16 +4088,13 @@ index 818d38e9..ac2dd0e6 100644
      lastblock: u32x16,
      lastnode: u32x16,
 -) -> [u32x16; 8] {
-+) -> [u32x8; 8] {
-+    let pick = |x: u32x16| -> u32x8 {
-+        if HI {
-+            simd_swizzle!(x, [8, 9, 10, 11, 12, 13, 14, 15])
-+        } else {
-+            simd_swizzle!(x, [0, 1, 2, 3, 4, 5, 6, 7])
-+        }
++) -> [Word; 8] {
++    let pick = |x: &u32x16| {
++        let start = group * GROUP_LANES;
++        Word::from_slice(&x.as_array()[start..start + GROUP_LANES])
 +    };
-+    let h: [u32x8; 8] = std::array::from_fn(|i| pick(h_vecs[i]));
-+    let m: [u32x8; 16] = std::array::from_fn(|i| pick(msg_vecs[i]));
++    let h: [Word; 8] = std::array::from_fn(|i| pick(&h_vecs[i]));
++    let m: [Word; 16] = std::array::from_fn(|i| pick(&msg_vecs[i]));
      let mut v = [
 -        h_vecs[0],
 -        h_vecs[1],
@@ -1911,14 +4120,14 @@ index 818d38e9..ac2dd0e6 100644
 +        h[5],
 +        h[6],
 +        h[7],
-+        u32x8::splat(IV[0]),
-+        u32x8::splat(IV[1]),
-+        u32x8::splat(IV[2]),
-+        u32x8::splat(IV[3]),
-+        u32x8::splat(IV[4]) ^ pick(count_low),
-+        u32x8::splat(IV[5]) ^ pick(count_high),
-+        u32x8::splat(IV[6]) ^ pick(lastblock),
-+        u32x8::splat(IV[7]) ^ pick(lastnode),
++        Word::splat(IV[0]),
++        Word::splat(IV[1]),
++        Word::splat(IV[2]),
++        Word::splat(IV[3]),
++        Word::splat(IV[4]) ^ pick(&count_low),
++        Word::splat(IV[5]) ^ pick(&count_high),
++        Word::splat(IV[6]) ^ pick(&lastblock),
++        Word::splat(IV[7]) ^ pick(&lastnode),
      ];
 
 -    round(&mut v, msg_vecs, 0);
@@ -1931,16 +4140,16 @@ index 818d38e9..ac2dd0e6 100644
 -    round(&mut v, msg_vecs, 7);
 -    round(&mut v, msg_vecs, 8);
 -    round(&mut v, msg_vecs, 9);
-+    round8::<0>(&mut v, &m);
-+    round8::<1>(&mut v, &m);
-+    round8::<2>(&mut v, &m);
-+    round8::<3>(&mut v, &m);
-+    round8::<4>(&mut v, &m);
-+    round8::<5>(&mut v, &m);
-+    round8::<6>(&mut v, &m);
-+    round8::<7>(&mut v, &m);
-+    round8::<8>(&mut v, &m);
-+    round8::<9>(&mut v, &m);
++    round_group::<0>(&mut v, &m);
++    round_group::<1>(&mut v, &m);
++    round_group::<2>(&mut v, &m);
++    round_group::<3>(&mut v, &m);
++    round_group::<4>(&mut v, &m);
++    round_group::<5>(&mut v, &m);
++    round_group::<6>(&mut v, &m);
++    round_group::<7>(&mut v, &m);
++    round_group::<8>(&mut v, &m);
++    round_group::<9>(&mut v, &m);
 
      [
 -        h_vecs[0] ^ v[0] ^ v[8],
@@ -1971,20 +4180,34 @@ index 818d38e9..ac2dd0e6 100644
 +    lastblock: u32x16,
 +    lastnode: u32x16,
 +) -> [u32x16; 8] {
-+    let lo =
-+        compress16_8lane::<false>(&h_vecs, &msg_vecs, count_low, count_high, lastblock, lastnode);
-+    let hi =
-+        compress16_8lane::<true>(&h_vecs, &msg_vecs, count_low, count_high, lastblock, lastnode);
-+    std::array::from_fn(|i| {
-+        simd_swizzle!(lo[i], hi[i], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15])
-+    })
++    compress16_by_ref(&h_vecs, &msg_vecs, count_low, count_high, lastblock, lastnode)
++}
++
++#[inline(always)]
++fn compress16_by_ref(
++    h: &[u32x16; 8],
++    message: &[u32x16; 16],
++    count_low: u32x16,
++    count_high: u32x16,
++    lastblock: u32x16,
++    lastnode: u32x16,
++) -> [u32x16; 8] {
++    let mut result = [ZEROS; 8];
++    for group in 0..16 / GROUP_LANES {
++        let words = compress_group(group, h, message, count_low, count_high, lastblock, lastnode);
++        let start = group * GROUP_LANES;
++        for (dst, word) in result.iter_mut().zip(words) {
++            dst.as_mut_array()[start..start + GROUP_LANES].copy_from_slice(word.as_array());
++        }
++    }
++    result
 +}
 +
  #[cfg(test)]
  mod tests {
      use std::array;
 diff --git a/crates/stwo/src/prover/backend/simd/blake2s_lifted.rs b/crates/stwo/src/prover/backend/simd/blake2s_lifted.rs
-index fef756f8..eca92402 100644
+index fef756f8..7a6431f2 100644
 --- a/crates/stwo/src/prover/backend/simd/blake2s_lifted.rs
 +++ b/crates/stwo/src/prover/backend/simd/blake2s_lifted.rs
 @@ -1,8 +1,8 @@
@@ -1998,7 +4221,7 @@ index fef756f8..eca92402 100644
  use itertools::Itertools;
  use num_traits::Zero;
  #[cfg(feature = "parallel")]
-@@ -13,7 +13,6 @@ use super::m31::LOG_N_LANES;
+@@ -13,14 +13,13 @@ use super::m31::LOG_N_LANES;
  use super::utils::to_lifted_simd;
  use crate::core::fields::m31::{BaseField, N_BYTES_FELT};
  use crate::core::fields::qm31::SECURE_EXTENSION_DEGREE;
@@ -2006,6 +4229,14 @@ index fef756f8..eca92402 100644
  use crate::core::vcs::blake2_hash::Blake2sHash;
  use crate::core::vcs_lifted::blake2_merkle::Blake2sMerkleHasher;
  use crate::core::vcs_lifted::merkle_hasher::MerkleHasherLifted;
+ use crate::core::vcs_lifted::verifier::PACKED_LEAF_SIZE;
+ use crate::parallel_iter;
+ use crate::prover::backend::simd::blake2s::{
+-    INITIAL_STATE, compress_finalize, compress_unfinalized, transpose_msgs, untranspose_states,
++    INITIAL_STATE, compress_finalize, compress_finalize_by_ref, compress_unfinalized_by_ref, transpose_msgs, untranspose_states,
+ };
+ use crate::prover::backend::simd::column::BaseColumn;
+ use crate::prover::backend::simd::m31::{N_LANES, PackedBaseField};
 @@ -32,6 +31,8 @@ const N_FELTS_IN_BLAKE_MESSAGE: usize = 16;
  const N_FELTS_IN_BLAKE_STATE: usize = 8;
  const N_BYTES_IN_BLAKE_MESSAGE: u64 = N_FELTS_IN_BLAKE_MESSAGE as u64 * N_BYTES_FELT as u64;
@@ -2057,7 +4288,8 @@ index fef756f8..eca92402 100644
 -        let lifting_indices =
 -            get_lifting_indices(columns.iter().map(|c| c.data.len()), last_chunk_index);
 -        let mut byte_count = 0_u64;
--
++        let plan = LeavesPlan::new(columns);
+
 -        // The actual log size of `prev_layer_states` is equal to `max_log_size`, but only the first
 -        // two entries are accessed for the computation of the first iteration.
 -        let mut prev_chunk_max_log_size = 0;
@@ -2091,8 +4323,7 @@ index fef756f8..eca92402 100644
 -                        i,
 -                    )
 -                });
-+        let plan = LeavesPlan::new(columns);
-
+-
 -                *state = compress_unfinalized(prev_state, msgs, local_byte_count);
 -                // Deal with the subsequent chunks in columns[start + 16..end]`. Note that since
 -                // `start < end` and both are multiples of 16, we have `start + 16 <= end`,
@@ -2233,18 +4464,18 @@ index fef756f8..eca92402 100644
      fn build_next_layer(prev_layer: &Vec<Blake2sHash>) -> Vec<Blake2sHash> {
          // The log size of the current layer that needs to be built.
          let log_size: u32 = prev_layer.len().ilog2() - 1;
-@@ -241,26 +109,556 @@ impl MerkleOpsLifted<Blake2sMerkleHasher> for SimdBackend {
+@@ -241,26 +109,592 @@ impl MerkleOpsLifted<Blake2sMerkleHasher> for SimdBackend {
          }
          // Safety: no index in `res` is ever read without having been written to
          // before.
 -        let mut res: Vec<Blake2sHash> = unsafe { uninit_vec(1 << log_size) };
-+        let mut res: Vec<Blake2sHash> = vec![Blake2sHash::default(); 1 << log_size];
-
+-
 -        #[cfg(not(feature = "parallel"))]
 -        let iter = res.chunks_mut(1 << LOG_N_LANES);
 -        #[cfg(feature = "parallel")]
 -        let iter = res.par_chunks_mut(1 << LOG_N_LANES);
--
++        let mut res: Vec<Blake2sHash> = vec![Blake2sHash::default(); 1 << log_size];
+
 -        iter.enumerate().for_each(|(i, dst)| {
 +        chunks_mut_iter(&mut res, 1 << LOG_N_LANES).enumerate().for_each(|(i, dst)| {
              let state = INITIAL_STATE;
@@ -2338,24 +4569,31 @@ index fef756f8..eca92402 100644
 +        }
 +        let plan = LeavesPlan::new(columns);
 +
-+        // Every tile of `TILE` states is reduced to one state of the layer `FUSED_LEVELS`.
-+        let mut top: Vec<Blake2sHash> =
-+            vec![Blake2sHash::default(); 1 << (lifting_log_size - FUSED_LEVELS)];
-+        chunks_mut_iter(&mut top, N_HASHES_PER_SIMD_STATE).enumerate().for_each(
-+            |(tile_index, dst)| {
-+                let mut states = [INITIAL_STATE; TILE];
-+                plan.compute_tile(tile_index * TILE, &mut states);
-+                let mut n_states = TILE;
-+                while n_states > 1 {
-+                    // Hash pairs of states into the states of the next layer.
-+                    n_states /= 2;
-+                    for k in 0..n_states {
-+                        states[k] = hash_state_pair(&states[2 * k], &states[2 * k + 1]);
-+                    }
++        // Every tile of `TILE` states is reduced to one state of the layer `FUSED_LEVELS`: the
++        // tile's `N_HASHES_PER_SIMD_STATE` hashes, collected in tile order.
++        let tile_hashes = |tile_index: usize| -> [Blake2sHash; N_HASHES_PER_SIMD_STATE] {
++            let mut states = [INITIAL_STATE; TILE];
++            plan.compute_tile(tile_index * TILE, &mut states);
++            let mut n_states = TILE;
++            while n_states > 1 {
++                // Hash pairs of states into the states of the next layer.
++                n_states /= 2;
++                for k in 0..n_states {
++                    states[k] = hash_state_pair(&states[2 * k], &states[2 * k + 1]);
 +                }
-+                store_states(untranspose_states(states[0]), dst);
-+            },
-+        );
++            }
++            let mut dst = [Blake2sHash::default(); N_HASHES_PER_SIMD_STATE];
++            store_states(untranspose_states(states[0]), &mut dst);
++            dst
++        };
++        let n_tiles = (1usize << (lifting_log_size - FUSED_LEVELS)) / N_HASHES_PER_SIMD_STATE;
++        #[cfg(feature = "parallel")]
++        let top: Vec<[Blake2sHash; N_HASHES_PER_SIMD_STATE]> =
++            (0..n_tiles).into_par_iter().map(tile_hashes).collect();
++        #[cfg(not(feature = "parallel"))]
++        let top: Vec<[Blake2sHash; N_HASHES_PER_SIMD_STATE]> =
++            (0..n_tiles).map(tile_hashes).collect();
++        let top: Vec<Blake2sHash> = top.into_flattened();
 +
 +        let mut layers: Vec<Vec<Blake2sHash>> = (0..FUSED_LEVELS).map(|_| Vec::new()).collect();
 +        layers.push(top);
@@ -2572,7 +4810,20 @@ index fef756f8..eca92402 100644
 +        let lifting_indices =
 +            get_lifting_indices(columns.iter().map(|c| c.data.len()), last_chunk_index);
 +        let mut byte_count = 0_u64;
-+        let mut passes: Vec<Pass> = lifting_indices
++        // A pass whose first chunk's columns are all smaller than its domain hashes that chunk on
++        // the domain of its largest column, as a pass of its own, and lifts the states from there.
++        let lifting_indices = lifting_indices
++            .into_iter()
++            .tuple_windows()
++            .flat_map(|(start, end)| {
++                let split = end - start > N_FELTS_IN_BLAKE_MESSAGE
++                    && columns[start + N_FELTS_IN_BLAKE_MESSAGE - 1].data.len() < columns[end - 1].data.len();
++                [Some(start), split.then_some(start + N_FELTS_IN_BLAKE_MESSAGE)]
++            })
++            .flatten()
++            .chain([last_chunk_index])
++            .collect_vec();
++        let passes: Vec<Pass> = lifting_indices
 +            .into_iter()
 +            .tuple_windows()
 +            .map(|(start, end)| {
@@ -2592,6 +4843,22 @@ index fef756f8..eca92402 100644
 +                pass
 +            })
 +            .collect();
++        // A pass whose columns all have the size of the previous pass's domain continues that pass:
++        // its chunks are hashed as further chunks of it, with the same byte counts, instead of in a
++        // pass of its own over the same domain.
++        let mut passes = passes.into_iter().fold(Vec::<Pass>::new(), |mut merged, pass| {
++            match merged.last_mut() {
++                Some(last)
++                    if last.log_size == pass.log_size
++                        && last.end == pass.start
++                        && pass.msg_log_ratios.iter().all(|&ratio| ratio == 0) =>
++                {
++                    last.end = pass.end;
++                }
++                _ => merged.push(pass),
++            }
++            merged
++        });
 +        let tail_log_ratios: Vec<u32> = columns[last_chunk_index..]
 +            .iter()
 +            .map(|column| max_log_size - column.data.len().ilog2())
@@ -2733,7 +5000,7 @@ index fef756f8..eca92402 100644
 +            let log_ratio = pass.msg_log_ratios[j];
 +            to_lifted_simd(columns[pass.start + j].data[i >> log_ratio].into_simd(), log_ratio, i)
 +        });
-+        *state = compress_unfinalized(*state, msgs, local_byte_count);
++        *state = compress_unfinalized_by_ref(state, &msgs, local_byte_count);
 +    }
 +    // Deal with the subsequent chunks in `columns[start + 16..end]`. Note that since `start < end`
 +    // and both are multiples of 16, we have `start + 16 <= end`. All columns in
@@ -2746,7 +5013,7 @@ index fef756f8..eca92402 100644
 +        for (k, state) in tile.iter_mut().enumerate() {
 +            let msgs: [u32x16; N_FELTS_IN_BLAKE_MESSAGE] =
 +                array::from_fn(|j| rows[j][k].into_simd());
-+            *state = compress_unfinalized(*state, msgs, local_byte_count);
++            *state = compress_unfinalized_by_ref(state, &msgs, local_byte_count);
 +        }
 +    }
 +}
@@ -2769,7 +5036,7 @@ index fef756f8..eca92402 100644
 +            let log_ratio = tail_log_ratios[j];
 +            msgs[j] = to_lifted_simd(column.data[i >> log_ratio].into_simd(), log_ratio, i);
 +        }
-+        *state = compress_finalize(*state, msgs, byte_count);
++        *state = compress_finalize_by_ref(state, &msgs, byte_count);
 +    }
 +}
 +
@@ -2800,7 +5067,7 @@ index fef756f8..eca92402 100644
  }
 
  impl PackLeavesOps for SimdBackend {
-@@ -274,25 +672,37 @@ impl PackLeavesOps for SimdBackend {
+@@ -274,25 +708,37 @@ impl PackLeavesOps for SimdBackend {
          let output_packed_len = output_len.div_ceil(N_LANES);
 
          let mut packed_simd: [Vec<PackedBaseField>; SECURE_EXTENSION_DEGREE * PACKED_LEAF_SIZE] =
@@ -2853,7 +5120,7 @@ index fef756f8..eca92402 100644
          // Transpose the tail. If `tail_rows > 0` then necessarily we haven't entered the previous
          // loop.
 diff --git a/crates/stwo/src/prover/backend/simd/circle.rs b/crates/stwo/src/prover/backend/simd/circle.rs
-index 228c1cf6..7893195c 100644
+index 228c1cf6..5bc90324 100644
 --- a/crates/stwo/src/prover/backend/simd/circle.rs
 +++ b/crates/stwo/src/prover/backend/simd/circle.rs
 @@ -22,13 +22,15 @@ use crate::core::fields::{Field, FieldExpOps, batch_inverse};
@@ -3306,13 +5573,18 @@ index 228c1cf6..7893195c 100644
      fn eval_at_point_by_folding(
          evals: &CircleEvaluation<Self, BaseField, BitReversedOrder>,
          point: CirclePoint<SecureField>,
-@@ -413,31 +751,106 @@ impl PolyOps for SimdBackend {
+@@ -413,31 +751,118 @@ impl PolyOps for SimdBackend {
          // Evaluate on big domains by evaluating on several subdomains.
          let log_subdomains = log_size - fft_log_size;
 
 -        for i in 0..(1 << log_subdomains) {
 -            // The subdomain twiddles are a slice of the large domain twiddles.
 -            let subdomain_twiddles = (0..(fft_log_size - 1))
+-                .map(|layer_i| {
+-                    &twiddles[layer_i as usize]
+-                        [i << (fft_log_size - 2 - layer_i)..(i + 1) << (fft_log_size - 2 - layer_i)]
+-                })
+-                .collect::<Vec<_>>();
 +        // The twiddles of each subdomain are a slice of the large domain twiddles.
 +        let subdomain_twiddles = (0..(1usize << log_subdomains))
 +            .map(|i| {
@@ -3324,7 +5596,19 @@ index 228c1cf6..7893195c 100644
 +                    .collect::<Vec<_>>()
 +            })
 +            .collect::<Vec<_>>();
-+
+
+-            // FFT from the coefficients buffer directly into the provided buffer.
+-            unsafe {
+-                rfft::fft(
+-                    transmute::<*const PackedBaseField, *const u32>(poly.coeffs.data.as_ptr()),
+-                    transmute::<*mut PackedBaseField, *mut u32>(
+-                        buffer.data[i << (fft_log_size - LOG_N_LANES)
+-                            ..(i + 1) << (fft_log_size - LOG_N_LANES)]
+-                            .as_mut_ptr(),
+-                    ),
+-                    &subdomain_twiddles,
+-                    fft_log_size as usize,
+-                );
 +        // Map the pages of the destination in one call before the FFT's stores fault them in one
 +        // by one (a hint: no-op where the kernel does not support it).
 +        advise_pages(&buffer.data, true);
@@ -3354,44 +5638,41 @@ index 228c1cf6..7893195c 100644
 +        stripe: usize,
 +        dst: &mut Col<Self, BaseField>,
 +    ) {
++        Self::evaluate_stripes_into(poly, domain, twiddles, stripe, 1, dst);
++    }
++
++    fn evaluate_stripes_into(
++        poly: &CircleCoefficients<Self>,
++        domain: CircleDomain,
++        twiddles: &TwiddleTree<Self>,
++        first: usize,
++        count: usize,
++        dst: &mut Col<Self, BaseField>,
++    ) {
 +        let fft_log_size = poly.log_size();
 +        let len = 1usize << fft_log_size;
 +        assert!(domain.log_size() >= fft_log_size);
-+        assert_eq!(dst.len(), len);
++        assert!(first.checked_add(count).unwrap() <= domain.size() / len);
++        assert_eq!(dst.len(), count * len);
 +        if fft_log_size < MIN_FFT_LOG_SIZE {
-+            // Small polynomials go through the CPU path of `evaluate`, as a whole.
 +            let full = Self::evaluate(poly, domain, twiddles);
-+            Self::copy_block(&full.values, stripe * len, dst, 0, len);
++            Self::copy_block(&full.values, first * len, dst, 0, count * len);
 +            return;
 +        }
-+        // The same twiddle slice as subdomain `stripe` of `evaluate_into`.
 +        let line_twiddles = domain_line_twiddles_from_tree(domain, &twiddles.twiddles);
-+        let stripe_twiddles = vec![
-+            (0..(fft_log_size - 1))
-                 .map(|layer_i| {
--                    &twiddles[layer_i as usize]
--                        [i << (fft_log_size - 2 - layer_i)..(i + 1) << (fft_log_size - 2 - layer_i)]
-+                    &line_twiddles[layer_i as usize][stripe << (fft_log_size - 2 - layer_i)
-+                        ..(stripe + 1) << (fft_log_size - 2 - layer_i)]
-                 })
--                .collect::<Vec<_>>();
-+                .collect::<Vec<_>>(),
-+        ];
++        let stripe_twiddles = (first..first + count)
++            .map(|stripe| {
++                (0..(fft_log_size - 1))
++                    .map(|layer_i| {
++                        &line_twiddles[layer_i as usize][stripe << (fft_log_size - 2 - layer_i)
++                            ..(stripe + 1) << (fft_log_size - 2 - layer_i)]
++                    })
++                    .collect::<Vec<_>>()
++            })
++            .collect::<Vec<_>>();
 +        fft_subdomains_into(poly, dst, &stripe_twiddles);
 +    }
-
--            // FFT from the coefficients buffer directly into the provided buffer.
--            unsafe {
--                rfft::fft(
--                    transmute::<*const PackedBaseField, *const u32>(poly.coeffs.data.as_ptr()),
--                    transmute::<*mut PackedBaseField, *mut u32>(
--                        buffer.data[i << (fft_log_size - LOG_N_LANES)
--                            ..(i + 1) << (fft_log_size - LOG_N_LANES)]
--                            .as_mut_ptr(),
--                    ),
--                    &subdomain_twiddles,
--                    fft_log_size as usize,
--                );
++
 +    fn evaluate_block_into(
 +        poly: &CircleCoefficients<Self>,
 +        domain: CircleDomain,
@@ -3432,7 +5713,7 @@ index 228c1cf6..7893195c 100644
      }
 
      /// Precomputes the (doubled) twiddles for a given coset tower.
-@@ -534,6 +947,120 @@ impl PolyOps for SimdBackend {
+@@ -534,6 +959,120 @@ impl PolyOps for SimdBackend {
      }
  }
 
@@ -3553,7 +5834,7 @@ index 228c1cf6..7893195c 100644
  fn compute_small_coset_twiddles(coset: Coset) -> TwiddleTree<SimdBackend> {
      let twiddles = slow_precompute_twiddles(coset);
 
-@@ -601,6 +1128,297 @@ fn slow_eval_at_point(
+@@ -601,6 +1140,297 @@ fn slow_eval_at_point(
      fold(poly.coeffs.as_slice(), &mappings)
  }
 
@@ -3851,7 +6132,7 @@ index 228c1cf6..7893195c 100644
  #[cfg(test)]
  mod tests {
      use itertools::Itertools;
-@@ -885,3 +1703,251 @@ mod tests {
+@@ -885,3 +1715,251 @@ mod tests {
          }
      }
  }
@@ -5346,7 +7627,7 @@ index b522d763..66da51a6 100644
          u32x16::splat(*twiddle_dbl[0].get_unchecked((index + i) & (twiddle_dbl[0].len() - 1)))
      });
 diff --git a/crates/stwo/src/prover/backend/simd/m31.rs b/crates/stwo/src/prover/backend/simd/m31.rs
-index 4d662ccb..a168aa22 100644
+index 4d662ccb..d84779b5 100644
 --- a/crates/stwo/src/prover/backend/simd/m31.rs
 +++ b/crates/stwo/src/prover/backend/simd/m31.rs
 @@ -68,10 +68,34 @@ unsafe impl Sync for PackedM31 {}
@@ -5392,7 +7673,23 @@ index 4d662ccb..a168aa22 100644
      pub const fn into_simd(self) -> Simd<u32, N_LANES> {
          self.0
      }
-@@ -458,6 +483,7 @@ cfg_if::cfg_if! {
+@@ -337,6 +362,7 @@ cfg_if::cfg_if! {
+         use std::simd::u32x4;
+
+         /// Returns `a * b`.
++        #[inline(always)]
+         pub(crate) fn mul_neon(a: PackedM31, b: PackedM31) -> PackedM31 {
+             let [a0, a1, a2, a3, a4, a5, a6, a7]: [int32x2_t; 8] = unsafe { transmute(a) };
+             let [b0, b1, b2, b3, b4, b5, b6, b7]: [int32x2_t; 8] = unsafe { transmute(b) };
+@@ -373,6 +399,7 @@ cfg_if::cfg_if! {
+         /// Returns `a * b`.
+         ///
+         /// `b_double` should be in the range `[0, 2P]`.
++        #[inline(always)]
+         pub(crate) fn mul_doubled_neon(a: PackedM31, b_double: u32x16) -> PackedM31 {
+             let [a0, a1, a2, a3, a4, a5, a6, a7]: [uint32x2_t; 8] = unsafe { transmute(a) };
+             let [b0, b1, b2, b3, b4, b5, b6, b7]: [uint32x2_t; 8] = unsafe { transmute(b_double) };
+@@ -458,6 +485,7 @@ cfg_if::cfg_if! {
          /// Returns `a * b`.
          ///
          /// `b_double` should be in the range `[0, 2P]`.
@@ -5400,7 +7697,7 @@ index 4d662ccb..a168aa22 100644
          pub(crate) fn mul_doubled_avx512(a: PackedM31, b_double: u32x16) -> PackedM31 {
              let a: __m512i = unsafe { transmute(a) };
              let b_double: __m512i = unsafe { transmute(b_double) };
-@@ -509,6 +535,7 @@ cfg_if::cfg_if! {
+@@ -509,6 +537,7 @@ cfg_if::cfg_if! {
          /// Returns `a * b`.
          ///
          /// `b_double` should be in the range `[0, 2P]`.
@@ -5408,7 +7705,7 @@ index 4d662ccb..a168aa22 100644
          pub(crate) fn mul_doubled_avx2(a: PackedM31, b_double: u32x16) -> PackedM31 {
              let [a0, a1]: [__m256i; 2] = unsafe { transmute::<PackedM31, [__m256i; 2]>(a) };
              let [b0_dbl, b1_dbl]: [__m256i; 2] = unsafe { transmute::<u32x16, [__m256i; 2]>(b_double) };
-@@ -574,6 +601,7 @@ cfg_if::cfg_if! {
+@@ -574,6 +603,7 @@ cfg_if::cfg_if! {
          /// Should only be used in the absence of a platform specific implementation.
          ///
          /// `b_double` should be in the range `[0, 2P]`.
@@ -6490,9 +8787,18 @@ index 66a11d6e..9a8b56d9 100644
      info!(proof_size_estimate = proof.size_estimate());
 
 diff --git a/crates/stwo/src/prover/pcs/mod.rs b/crates/stwo/src/prover/pcs/mod.rs
-index b10181ca..967ff750 100644
+index b10181ca..8b374bd3 100644
 --- a/crates/stwo/src/prover/pcs/mod.rs
 +++ b/crates/stwo/src/prover/pcs/mod.rs
+@@ -3,7 +3,7 @@ use std::array;
+ use hashbrown::HashMap;
+ use itertools::Itertools;
+ #[cfg(feature = "parallel")]
+-use rayon::iter::{IntoParallelRefIterator, ParallelIterator};
++use rayon::iter::{IntoParallelIterator, IntoParallelRefIterator, ParallelIterator};
+ use tracing::{Level, info, span};
+
+ use crate::core::ColumnVec;
 @@ -16,17 +16,19 @@ use crate::core::pcs::quotients::{
  };
  use crate::core::pcs::utils::prepare_preprocessed_query_positions;
@@ -6880,7 +9186,7 @@ index b10181ca..967ff750 100644
 
          // FRI decommitment phase.
          let FriDecommitResult { fri_proof, query_positions, unsorted_query_locations } =
-@@ -275,12 +522,27 @@ impl<'a, B: BackendForChannel<MC>, MC: MerkleChannel> CommitmentSchemeProver<'a,
+@@ -275,13 +522,31 @@ impl<'a, B: BackendForChannel<MC>, MC: MerkleChannel> CommitmentSchemeProver<'a,
                  })
                  .collect::<Vec<_>>(),
          );
@@ -6891,25 +9197,34 @@ index b10181ca..967ff750 100644
 +        }
 +        self.base_column_pool.release_all_idle();
          let commitments = self.roots();
+-        let (queried_values, decommitments, aux): (Vec<_>, Vec<_>, Vec<_>) = self
+-            .trees
+-            .as_ref()
+-            .zip_eq(query_positions_tree)
+-            .map(|(tree, query_positions)| tree.decommit(query_positions))
+-            .0
 +        let twiddles = self.twiddles;
 +        let pool: &BaseColumnPool<B> = &self.base_column_pool;
-         let (queried_values, decommitments, aux): (Vec<_>, Vec<_>, Vec<_>) = self
-             .trees
-             .as_ref()
-             .zip_eq(query_positions_tree)
--            .map(|(tree, query_positions)| tree.decommit(query_positions))
-+            .map(|(tree, query_positions)| {
-+                tree.decommit(
-+                    query_positions,
-+                    twiddles,
-+                    pool,
-+                    self.config.fri_params.log_blowup_factor,
-+                )
-+            })
-             .0
++        let log_blowup_factor = self.config.fri_params.log_blowup_factor;
++        let trees = self.trees.as_ref().zip_eq(query_positions_tree).0;
++        let decommit_tree =
++            |(tree, query_positions): (&MaybeOwned<'_, CommitmentTreeProver<B, MC>>, &[usize])| {
++                tree.decommit(query_positions, twiddles, pool, log_blowup_factor)
++            };
++        // Rayon preserves tree order. Bound concurrent scratch for large trees.
++        #[cfg(feature = "parallel")]
++        let decommitted: Vec<_> = if lifting_log_size <= ALL_TREES_DECOMMIT_MAX_LOG_SIZE {
++            trees.into_par_iter().map(decommit_tree).collect()
++        } else {
++            map_in_pairs(trees, decommit_tree)
++        };
++        #[cfg(not(feature = "parallel"))]
++        let decommitted: Vec<_> = map_in_pairs(trees, decommit_tree);
++        let (queried_values, decommitments, aux): (Vec<_>, Vec<_>, Vec<_>) = decommitted
              .into_iter()
              .map(|(v, x)| (v, x.decommitment, x.aux))
-@@ -290,12 +552,19 @@ impl<'a, B: BackendForChannel<MC>, MC: MerkleChannel> CommitmentSchemeProver<'a,
+             .multiunzip();
+@@ -290,12 +555,19 @@ impl<'a, B: BackendForChannel<MC>, MC: MerkleChannel> CommitmentSchemeProver<'a,
          for tree in &mut self.trees.0 {
              if let MaybeOwned::Owned(tree) = tree {
                  for poly in tree.polynomials.drain(..) {
@@ -6930,7 +9245,40 @@ index b10181ca..967ff750 100644
          ExtendedCommitmentSchemeProof {
              proof: CommitmentSchemeProof {
                  commitments,
-@@ -327,7 +596,11 @@ impl<B: BackendForChannel<MC>, MC: MerkleChannel> TreeBuilder<'_, '_, B, MC> {
+@@ -315,6 +587,32 @@ impl<'a, B: BackendForChannel<MC>, MC: MerkleChannel> CommitmentSchemeProver<'a,
+     }
+ }
+
++#[cfg(feature = "parallel")]
++const ALL_TREES_DECOMMIT_MAX_LOG_SIZE: u32 = 23;
++
++/// Maps adjacent tree openings together, preserving order and finishing each pair before starting
++/// the next. A pair can retain both trees' scratch and cold-cache plans until its nested work
++/// joins.
++fn map_in_pairs<T: Send, R: Send>(
++    items: impl IntoIterator<Item = T>,
++    f: impl Fn(T) -> R + Sync,
++) -> Vec<R> {
++    let mut items = items.into_iter();
++    let mut results = Vec::with_capacity(items.size_hint().0);
++    while let Some(first) = items.next() {
++        let Some(second) = items.next() else {
++            results.push(f(first));
++            break;
++        };
++        #[cfg(feature = "parallel")]
++        let (first, second) = rayon::join(|| f(first), || f(second));
++        #[cfg(not(feature = "parallel"))]
++        let (first, second) = (f(first), f(second));
++        results.extend([first, second]);
++    }
++    results
++}
++
+ /// Helper struct for aggregating polynomials and evaluations for a commitment tree.
+ pub struct TreeBuilder<'a, 'b, B: BackendForChannel<MC>, MC: MerkleChannel> {
+     tree_index: usize,
+@@ -327,7 +625,11 @@ impl<B: BackendForChannel<MC>, MC: MerkleChannel> TreeBuilder<'_, '_, B, MC> {
          columns: Vec<CircleEvaluation<B, BaseField, BitReversedOrder>>,
      ) -> TreeSubspan {
          let span = span!(Level::INFO, "Interpolation for commitment").entered();
@@ -6943,7 +9291,7 @@ index b10181ca..967ff750 100644
          span.exit();
 
          self.extend_polys(polys)
-@@ -365,12 +638,100 @@ impl<B: BackendForChannel<MC>, MC: MerkleChannel> CommitmentTreeProver<B, MC> {
+@@ -365,12 +667,100 @@ impl<B: BackendForChannel<MC>, MC: MerkleChannel> CommitmentTreeProver<B, MC> {
          lifting_log_size: u32,
          base_column_pool: &BaseColumnPool<B>,
      ) -> Self {
@@ -7045,7 +9393,7 @@ index b10181ca..967ff750 100644
              base_column_pool,
          );
          span.exit();
-@@ -385,6 +746,221 @@ impl<B: BackendForChannel<MC>, MC: MerkleChannel> CommitmentTreeProver<B, MC> {
+@@ -385,6 +775,228 @@ impl<B: BackendForChannel<MC>, MC: MerkleChannel> CommitmentTreeProver<B, MC> {
          CommitmentTreeProver { polynomials, commitment: tree }
      }
 
@@ -7070,11 +9418,17 @@ index b10181ca..967ff750 100644
 +        // The witness and interaction writers leave freed temporaries in glibc's arenas: hand
 +        // them back before the scratch of the commitment is taken.
 +        crate::prover::backend::simd::column::trim_heap();
-+        // Each stripe is committed as `2^sub` blocks, so that the scratch of every column is a
-+        // block, not a stripe. The tree is the same: its leaves are rows.
-+        let sub = 1u32.min(polynomials.iter().map(|poly| poly.log_size()).min().unwrap() - 4);
-+        let n_stripes = 1usize << (log_blowup_factor + sub);
-+        let stripe_lifting_log_size = lifting_log_size - log_blowup_factor - sub;
++        // A whole stripe avoids refolding every coefficient for each half. Commit two
++        // adjacent stripes as one subtree when their combined scratch fits in 256 MiB.
++        // Only coefficient-backed trees can discard both stripes after hashing.
++        let stripe_bytes: usize = polynomials
++            .iter()
++            .map(|poly| size_of::<BaseField>() << poly.log_size())
++            .sum();
++        let pair = u32::from(keep_coef && stripe_bytes <= 128 << 20);
++        let sub = u32::from(stripe_bytes > 1 << 30 && polynomials.iter().all(|p| p.log_size() > 4));
++        let n_stripes = 1usize << (log_blowup_factor + sub - pair);
++        let stripe_lifting_log_size = lifting_log_size - log_blowup_factor - sub + pair;
 +        let domains = polynomials
 +            .iter()
 +            .map(|poly| CanonicCoset::new(poly.log_size() + log_blowup_factor).circle_domain())
@@ -7111,10 +9465,9 @@ index b10181ca..967ff750 100644
 +                }
 +            })
 +            .collect_vec();
-+        let mut scratch = polynomials
-+            .iter()
-+            .map(|poly| base_column_pool.take_or_alloc(poly.log_size() - sub))
-+            .collect_vec();
++        let mut scratch = crate::parallel_iter!(&polynomials)
++            .map(|poly| base_column_pool.take_or_alloc(poly.log_size() - sub + pair))
++            .collect::<Vec<_>>();
 +        let mut coeffs = polynomials.into_iter().map(Some).collect_vec();
 +
 +        // Stripe 0, the only one a prefix column keeps, last and in place.
@@ -7141,9 +9494,11 @@ index b10181ca..967ff750 100644
 +                &mut Col<B, BaseField>,
 +            )| {
 +                let poly = poly.as_ref().unwrap();
-+                let len = 1usize << (poly.log_size() - sub);
++                let len = 1usize << (poly.log_size() - sub + pair);
 +                if !prefix {
 +                    B::copy_block(eval, stripe * len, column, 0, len);
++                } else if pair == 1 {
++                    B::evaluate_stripes_into(poly, domain, twiddles, stripe * 2, 2, column);
 +                } else if keep_coef {
 +                    B::evaluate_block_into(
 +                        poly,
@@ -7215,8 +9570,8 @@ index b10181ca..967ff750 100644
 +            }
 +        }
 +        for (&log_size, column) in log_sizes.iter().zip(scratch) {
-+            if column.len() == 1 << (log_size - sub) {
-+                base_column_pool.give_back(log_size - sub, column);
++            if column.len() == 1 << (log_size - sub + pair) {
++                base_column_pool.give_back(log_size - sub + pair, column);
 +            }
 +        }
 +        base_column_pool.release_all_idle();
@@ -7267,7 +9622,7 @@ index b10181ca..967ff750 100644
      /// Decommits the merkle tree on the given query positions.
      /// Returns the values at the queried positions and the decommitment.
      /// The queries are given as a mapping from the log size of the layer size to the queried
-@@ -392,10 +968,187 @@ impl<B: BackendForChannel<MC>, MC: MerkleChannel> CommitmentTreeProver<B, MC> {
+@@ -392,10 +1004,187 @@ impl<B: BackendForChannel<MC>, MC: MerkleChannel> CommitmentTreeProver<B, MC> {
      fn decommit(
          &self,
          queries: &[usize],
@@ -7455,7 +9810,7 @@ index b10181ca..967ff750 100644
  }
 
  fn print_column_size_histogram<B: BackendForChannel<MC>, MC: MerkleChannel>(
-@@ -411,3 +1164,57 @@ fn print_column_size_histogram<B: BackendForChannel<MC>, MC: MerkleChannel>(
+@@ -411,3 +1200,69 @@ fn print_column_size_histogram<B: BackendForChannel<MC>, MC: MerkleChannel>(
          info!("Log size {log_size}: {count}");
      }
  }
@@ -7498,6 +9853,18 @@ index b10181ca..967ff750 100644
 +            LIFTING,
 +            &simd_pool,
 +        );
++        // A coefficient-backed commitment evaluates adjacent stripes together.
++        // Include a small full-domain column to cover copying both halves too.
++        let paired = CommitmentTreeProver::<SimdBackend, Blake2sMerkleChannel>::new_ex(
++            columns.iter().map(|c| CircleCoefficients::new(c.iter().copied().collect())).collect(),
++            BLOWUP,
++            &simd_twiddles,
++            false,
++            LIFTING,
++            &simd_pool,
++            true,
++        );
++        assert_eq!(paired.commitment.root(), cpu.commitment.root());
 +        assert!(simd.is_striped());
 +        assert_eq!(simd.commitment.root(), cpu.commitment.root());
 +        for queries in [vec![0, 1, 17, 1023, 4095, 8191], vec![2, 31, 1024, 4096, 8190]] {
@@ -7704,7 +10071,7 @@ index d2dc61ef..190dab28 100644
  mod tests {
      use itertools::Itertools;
 diff --git a/crates/stwo/src/prover/poly/circle/ops.rs b/crates/stwo/src/prover/poly/circle/ops.rs
-index 26d458f6..2d8b2f2b 100644
+index 26d458f6..191adf80 100644
 --- a/crates/stwo/src/prover/poly/circle/ops.rs
 +++ b/crates/stwo/src/prover/poly/circle/ops.rs
 @@ -39,6 +39,30 @@ pub trait PolyOps: ColumnOps<BaseField> + ColumnOps<SecureField> + Sized {
@@ -7786,7 +10153,7 @@ index 26d458f6..2d8b2f2b 100644
      /// Evaluates a polynomial, represented by it's evaluations, at a point using folding.
      /// Used by the [`CircleEvaluation::eval_at_point_by_folding()`] function.
      fn eval_at_point_by_folding(
-@@ -97,6 +155,64 @@ pub trait PolyOps: ColumnOps<BaseField> + ColumnOps<SecureField> + Sized {
+@@ -97,6 +155,82 @@ pub trait PolyOps: ColumnOps<BaseField> + ColumnOps<SecureField> + Sized {
          twiddles: &TwiddleTree<Self>,
      ) -> CircleEvaluation<Self, BaseField, BitReversedOrder>;
 
@@ -7821,6 +10188,24 @@ index 26d458f6..2d8b2f2b 100644
 +        unimplemented!("striped extension is not supported by this backend")
 +    }
 +
++    /// Write consecutive full stripes into one contiguous commitment buffer.
++    fn evaluate_stripes_into(
++        poly: &CircleCoefficients<Self>,
++        domain: CircleDomain,
++        twiddles: &TwiddleTree<Self>,
++        first: usize,
++        count: usize,
++        dst: &mut Col<Self, BaseField>,
++    ) {
++        use crate::prover::backend::Column;
++        let len = 1usize << poly.log_size();
++        let mut stripe = Col::<Self, BaseField>::zeros(len);
++        for k in 0..count {
++            Self::evaluate_stripe_into(poly, domain, twiddles, first + k, &mut stripe);
++            Self::copy_block(&stripe, 0, dst, k * len, len);
++        }
++    }
++
 +    /// Writes block `block` of [`Self::evaluate`]'s output on `domain`, of `2^log_block` rows
 +    /// (at most the size of `poly`), into `dst`: the evaluation on that subdomain.
 +    fn evaluate_block_into(
@@ -7851,7 +10236,7 @@ index 26d458f6..2d8b2f2b 100644
      /// Evaluates the polynomial at all points in the domain, writing results into the provided
      /// buffer instead of allocating a new one. The buffer must have size `domain.size()`.
      fn evaluate_into(
-@@ -116,14 +232,19 @@ pub trait PolyOps: ColumnOps<BaseField> + ColumnOps<SecureField> + Sized {
+@@ -116,14 +250,19 @@ pub trait PolyOps: ColumnOps<BaseField> + ColumnOps<SecureField> + Sized {
      where
          Self: crate::prover::backend::Backend,
      {
@@ -7877,7 +10262,7 @@ index 26d458f6..2d8b2f2b 100644
 
          #[cfg(feature = "parallel")]
          let iter = polynomials.into_par_iter().zip(buffers.into_par_iter());
-@@ -142,6 +263,12 @@ pub trait PolyOps: ColumnOps<BaseField> + ColumnOps<SecureField> + Sized {
+@@ -142,6 +281,12 @@ pub trait PolyOps: ColumnOps<BaseField> + ColumnOps<SecureField> + Sized {
      /// Precomputes twiddles for a given coset.
      fn precompute_twiddles(coset: Coset) -> TwiddleTree<Self>;
 

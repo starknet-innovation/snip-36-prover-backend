@@ -22,15 +22,34 @@ reconstruction work.
 Setup rejects mixed monorepo revisions and patches all of that revision's
 workspace library dependencies together, without changing the V1 verifier.
 
-The port carries the original frontier (`dd1787bc` → `77964886`) core memory
-changes to V2: striped polynomial commitments and reconstruction, pooled
-interpolation, tiled Merkle construction, and bounded-lifetime buffers. It adds
-lazy circuit preprocessing, per-proof owned Cairo preprocessing, and per-proof
-witness ownership/release. Normal RAII drops precomputes; there is no leaked
-precompute state or global witness handoff. The optional frontier global allocator
-is not installed by this V2 profile. Witness maps retain upstream hashing and
-lookup code. The decommit-plan cache compares full public inputs rather than a
-64-bit fingerprint.
+The source build combines the original memory frontier (`77964886`) with
+portable changes from [provably.fast at c3da414a](https://github.com/starknet-innovation/proving/tree/c3da414a3250e2af196ff978311adf1cf3faee35).
+The port targets SHARP 8.0.2 RC1. The frontier used an older circuit.
+
+- Commit adjacent stripes together when two scratch stripes fit in 256 MiB
+  and the tree retains coefficients. Evaluate whole stripes up to 1 GiB of
+  scratch, splitting larger stripes where column sizes permit.
+- Merge compatible Merkle passes and collect sparse tiles in order. Open
+  trees concurrently up to 2^23 rows and in pairs above that size.
+- Pass BLAKE2s state and message blocks by reference in the Merkle tile loop.
+  Split each 16-way compression into four-lane groups on AArch64 and eight-lane
+  groups elsewhere. Inline the existing NEON field multiplication kernels.
+- Reuse buffers within each circuit interpolation phase. Keep the lazy circuit
+  preprocessing tree for the lifetime of the precomputes. Release the Cairo
+  tree per proof. On macOS, ask malloc to release unused pages from all zones
+  after each proving phase. This is a process-wide hint, not a memory limit.
+- Check every row of each 4-, 7-, 8- and 9-bit XOR table before using direct
+  indexing. Validate both operands and the XOR result on each lookup. Other
+  layouts use the original tuple map.
+- Store one checked 16-bit copy of each XOR triple in the BLAKE G and
+  triple-XOR components. Count multiplicities from that copy and expand it
+  with the original relation ID when writing the interaction trace. The same
+  components store gate addresses at full width and check both 16-bit limbs.
+
+The port uses the existing checked SIMD kernels and initialized buffers.
+It excludes the frontier's process-wide allocator, machine-specific AVX2
+code and embedded preprocessing data. The decommit-plan cache compares
+full public inputs.
 
 V2's raw Blake2s channel, OODS proof-of-work placement, query grinding, circuit
 constants, blinding, verifier, and serialization are preserved. V1's
