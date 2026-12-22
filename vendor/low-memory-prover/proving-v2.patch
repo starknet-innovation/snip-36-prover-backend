@@ -182,6 +182,15 @@ index 6e9015e2..a9b9c562 100644
      }
 
      pub fn trace_locations(&self) -> &[TreeSubspan] {
+diff --git a/crates/constraint-framework/src/lib.rs b/crates/constraint-framework/src/lib.rs
+index 7600b1c6..cc38a092 100644
+--- a/crates/constraint-framework/src/lib.rs
++++ b/crates/constraint-framework/src/lib.rs
+@@ -1,3 +1,4 @@
++#![cfg_attr(all(feature = "prover", feature = "std"), feature(portable_simd))]
+ #![cfg_attr(not(feature = "std"), no_std)]
+ // Some `unsafe fn` bodies here are unsafe by design; opt back into pre-2024
+ // behavior instead of wrapping each op in an `unsafe {}` block.
 diff --git a/crates/constraint-framework/src/logup.rs b/crates/constraint-framework/src/logup.rs
 index a11cb690..4235020b 100644
 --- a/crates/constraint-framework/src/logup.rs
@@ -798,7 +807,7 @@ index 23ffdd77..61a68fc7 100644
      pub fn col_from_par_iter(
          &mut self,
 diff --git a/crates/constraint-framework/src/prover/simd_domain.rs b/crates/constraint-framework/src/prover/simd_domain.rs
-index 030db0d0..4d5f9726 100644
+index 030db0d0..44dd35ad 100644
 --- a/crates/constraint-framework/src/prover/simd_domain.rs
 +++ b/crates/constraint-framework/src/prover/simd_domain.rs
 @@ -8,7 +8,6 @@ use stwo::core::pcs::TreeVec;
@@ -1009,7 +1018,7 @@ index 030db0d0..4d5f9726 100644
 +fn offset_rows(first: usize, domain_log_size: u32, eval_log_size: u32, offset: isize) -> [u32; 32] {
 +    use std::simd::cmp::SimdPartialOrd;
 +    use std::simd::num::SimdUint;
-+    use std::simd::{Simd, u32x16};
++    use std::simd::{Select, Simd, u32x16};
 +    debug_assert!((5..32).contains(&eval_log_size) && eval_log_size > domain_log_size);
 +    let shift = u32::BITS - eval_log_size;
 +    let half = 1u32 << (eval_log_size - 1);
@@ -1118,10 +1127,10 @@ index 76b79ccd..d8157c94 100644
      }
  }
 diff --git a/crates/privacy_prove/src/consts.rs b/crates/privacy_prove/src/consts.rs
-index 6894a34d..e08ebf1d 100644
+index 9161151a..923fc804 100644
 --- a/crates/privacy_prove/src/consts.rs
 +++ b/crates/privacy_prove/src/consts.rs
-@@ -23,10 +23,10 @@ pub const CAIRO_PROVER_PARAMS: ProverParameters = ProverParameters {
+@@ -25,10 +25,10 @@ pub const CAIRO_PROVER_PARAMS: ProverParameters = ProverParameters {
      fri_params: CAIRO_PCS_CONFIG.fri_params,
      preprocessed_trace: PreProcessedTraceVariant::CanonicalSmall,
      channel_salt: 0,
@@ -1313,7 +1322,7 @@ index da8b88a7..089d4f20 100644
          &precomputes.twiddles,
          &precomputes.preprocessed_circuit,
 diff --git a/crates/prover/src/debug_tools/relation_tracker.rs b/crates/prover/src/debug_tools/relation_tracker.rs
-index 28523e4d..8f5ff179 100644
+index 683e3aff..f2bf074a 100644
 --- a/crates/prover/src/debug_tools/relation_tracker.rs
 +++ b/crates/prover/src/debug_tools/relation_tracker.rs
 @@ -42,7 +42,17 @@ where
@@ -4256,7 +4265,7 @@ index b7f80955..b276c610 100644
          let Self([a, b]) = self;
          Self([-a, -b])
 diff --git a/crates/stwo/src/prover/backend/simd/column.rs b/crates/stwo/src/prover/backend/simd/column.rs
-index c421a104..1b8e6701 100644
+index d4ca359e..c3434112 100644
 --- a/crates/stwo/src/prover/backend/simd/column.rs
 +++ b/crates/stwo/src/prover/backend/simd/column.rs
 @@ -1,5 +1,5 @@
@@ -5960,7 +5969,7 @@ index 709e1b70..eb7d9da3 100644
  mod tests {
      use itertools::Itertools;
 diff --git a/crates/stwo/src/prover/backend/simd/very_packed_m31.rs b/crates/stwo/src/prover/backend/simd/very_packed_m31.rs
-index 9ae97d10..211be43b 100644
+index 1d9adecf..9a698b9b 100644
 --- a/crates/stwo/src/prover/backend/simd/very_packed_m31.rs
 +++ b/crates/stwo/src/prover/backend/simd/very_packed_m31.rs
 @@ -14,16 +14,29 @@ use crate::core::fields::{FieldExpOps, batch_inverse_in_place};
@@ -6208,8 +6217,8 @@ index 9ae97d10..211be43b 100644
  impl<A: AddAssign<B> + Copy, B: Scalar + Copy, const N: usize> AddAssign<B> for Vectorized<A, N> {
 +    #[inline(always)]
      fn add_assign(&mut self, other: B) {
-         for i in 0..N {
-             self.0[i] += other;
+         for x in &mut self.0 {
+             *x += other;
 @@ -209,6 +305,7 @@ impl<A: AddAssign<B> + Copy, B: Scalar + Copy, const N: usize> AddAssign<B> for
  impl<A: MulAssign<B> + Copy, B: Copy, const N: usize> MulAssign<Vectorized<B, N>>
      for Vectorized<A, N>
@@ -6244,10 +6253,10 @@ index 9ae97d10..211be43b 100644
          let mut dst = [A::zero(); N];
          batch_inverse_in_place(&self.0, &mut dst);
 diff --git a/crates/stwo/src/prover/fri.rs b/crates/stwo/src/prover/fri.rs
-index 68caf095..a89ffd32 100644
+index 38b10bab..7d8edb6f 100644
 --- a/crates/stwo/src/prover/fri.rs
 +++ b/crates/stwo/src/prover/fri.rs
-@@ -324,11 +324,15 @@ impl<'a, B: FriOps + MerkleOpsLifted<H>, H: MerkleHasherLifted> FriFirstLayerPro
+@@ -337,11 +337,15 @@ impl<'a, B: FriOps + MerkleOpsLifted<H>, H: MerkleHasherLifted> FriFirstLayerPro
          } else {
              decommitment_positions
          };
@@ -6267,7 +6276,7 @@ index 68caf095..a89ffd32 100644
          let commitment = self.merkle_tree.root();
 
          ExtendedFriLayerProof {
-@@ -387,10 +391,13 @@ impl<B: FriOps + MerkleOpsLifted<H>, H: MerkleHasherLifted> FriInnerLayerProver<
+@@ -400,10 +404,13 @@ impl<B: FriOps + MerkleOpsLifted<H>, H: MerkleHasherLifted> FriInnerLayerProver<
          } else {
              decommitment_positions
          };
@@ -7980,7 +7989,7 @@ index 62692646..797e3ad5 100644
 
  pub trait PackLeavesOps: ColumnOps<BaseField> {
 diff --git a/crates/stwo/src/prover/vcs_lifted/prover.rs b/crates/stwo/src/prover/vcs_lifted/prover.rs
-index f6ed054f..3e5eba23 100644
+index 537d66f0..0190ae85 100644
 --- a/crates/stwo/src/prover/vcs_lifted/prover.rs
 +++ b/crates/stwo/src/prover/vcs_lifted/prover.rs
 @@ -1,5 +1,7 @@
@@ -8163,7 +8172,7 @@ index f6ed054f..3e5eba23 100644
 +            };
              // All chunks have either length 1 (only one child is present) or 2 (both children are
              // present).
-             for queries_chunk in prev_layer_queries.as_slice().chunk_by(|a, b| a ^ 1 == *b) {
+             for queries_chunk in prev_layer_queries.chunk_by(|a, b| a ^ 1 == *b) {
                  let first = queries_chunk[0];
                  // If the brother of `first` was not queried before, add its hash to the witness.
                  if queries_chunk.len() == 1 {

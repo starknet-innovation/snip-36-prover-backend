@@ -7,4 +7,4 @@ publish = false
 [dependencies]
 privacy-prove = { path = @PRIVACY_PROVE@ }
 privacy-circuit-verify = { path = @PRIVACY_VERIFY@ }
-cairo-vm = "=3.2.0"
+cairo-vm = "=4.0.2"

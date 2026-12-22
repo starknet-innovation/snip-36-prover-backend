@@ -11,8 +11,8 @@ use snip36_core::Config;
 
 // When bumping this, regenerate vendor/proving-utils.Cargo.lock from the new commit.
 const PROVING_UTILS_VERSION: &str = "0a97f45a15809e7b5a821b7adc49212af7b399f1";
-const SEQUENCER_TAG: &str = "148de44521b49e32c5a675e287572768932cc99e";
-const STWO_NIGHTLY: &str = "nightly-2026-01-15";
+const SEQUENCER_TAG: &str = "1e9fb7a3c3aca31105a997a0f41e9928db913bc8";
+const STWO_NIGHTLY: &str = "nightly-2026-11-30";
 const RUNNER_PACKAGE: &str = "starknet_transaction_prover";
 const RUNNER_BINARY: &str = "starknet_transaction_prover";
 
@@ -106,7 +106,7 @@ const LOW_MEMORY_PROVER: &[LowMemoryRepo] = &[
 const LOW_MEMORY_PROVER_V2: &[LowMemoryRepo] = &[(
     "proving-v2",
     "https://github.com/starkware-libs/proving",
-    "e0035ffc8e08da270b8cb4a71f3708af70c2c775",
+    "9ec459a77b4f10589b636a54d8e0ac50c63c05c6",
     include_str!("../../../../vendor/low-memory-prover/proving-v2.patch"),
     &[
         ("stwo", "crates/stwo"),
@@ -229,24 +229,11 @@ pub async fn run(args: SetupArgs, env_file: Option<&std::path::Path>) -> Result<
 
     // Install the Rust nightly from proving-utils
     let toolchain_file = proving_utils_dir.join("rust-toolchain.toml");
-    if toolchain_file.exists() {
-        let content = tokio::fs::read_to_string(&toolchain_file).await?;
-        if let Some(nightly) = extract_channel(&content) {
-            info!("  Installing Rust toolchain: {nightly}");
-            run_cmd("rustup", &["toolchain", "install", &nightly]).await?;
-            run_cmd(
-                "rustup",
-                &[
-                    "override",
-                    "set",
-                    &nightly,
-                    "--path",
-                    &proving_utils_dir.to_string_lossy(),
-                ],
-            )
-            .await?;
-        }
-    }
+    let toolchain = tokio::fs::read_to_string(&toolchain_file).await?;
+    let standalone_nightly = extract_channel(&toolchain)
+        .ok_or_else(|| eyre::eyre!("missing proving-utils Rust channel"))?;
+    info!("  Installing Rust toolchain: {standalone_nightly}");
+    run_cmd("rustup", &["toolchain", "install", &standalone_nightly]).await?;
     info!("");
 
     // [3/8] Clone/update sequencer
@@ -299,18 +286,18 @@ pub async fn run(args: SetupArgs, env_file: Option<&std::path::Path>) -> Result<
         pb.set_message("Building stwo-run-and-prove...");
         pb.enable_steady_tick(Duration::from_millis(200));
 
-        run_cmd(
+        // Select explicitly even when cargo run exports RUSTUP_TOOLCHAIN.
+        run_cmd_in(
             "cargo",
             &[
-                &format!("+{STWO_NIGHTLY}"),
+                &format!("+{standalone_nightly}"),
                 "build",
                 "--release",
                 "--locked",
-                "--manifest-path",
-                &proving_utils_dir.join("Cargo.toml").to_string_lossy(),
                 "-p",
                 "stwo-run-and-prove",
             ],
+            &proving_utils_dir,
         )
         .await?;
         pb.finish_and_clear();
@@ -1002,7 +989,7 @@ enum ProverMemoryMode {
 }
 
 fn prover_memory_mode(lock: &str) -> Result<ProverMemoryMode> {
-    // V2 also depends on the V1 verifier: finding the old revisions anywhere in the lockfile
+    // A V2 lock may include a V1 verifier. Finding the old revisions anywhere in the lockfile
     // does not establish which prover is used. Select the actual privacy-prove package first.
     let packages: Vec<_> = lock
         .split("[[package]]")
@@ -1019,10 +1006,15 @@ fn prover_memory_mode(lock: &str) -> Result<ProverMemoryMode> {
         .lines()
         .find_map(|line| line.trim().strip_prefix("source = \"")?.strip_suffix('"'))
         .ok_or_else(|| eyre::eyre!("privacy-prove has no git source in sequencer Cargo.lock"))?;
-    if source == "git+https://github.com/starkware-libs/proving?rev=e0035ffc8e08da270b8cb4a71f3708af70c2c775#e0035ffc8e08da270b8cb4a71f3708af70c2c775" {
+    let revision = LOW_MEMORY_PROVER_V2[0].2;
+    if source == format!("git+https://github.com/starkware-libs/proving?rev={revision}#{revision}")
+    {
         let prefix = "source = \"git+https://github.com/starkware-libs/proving?";
-        let suffix = "#e0035ffc8e08da270b8cb4a71f3708af70c2c775\"";
-        if lock.lines().any(|line| line.trim().starts_with(prefix) && !line.trim().ends_with(suffix)) {
+        let suffix = format!("#{revision}\"");
+        if lock
+            .lines()
+            .any(|line| line.trim().starts_with(prefix) && !line.trim().ends_with(&suffix))
+        {
             bail!("mixed proving revisions in sequencer Cargo.lock; review V2 patch compatibility");
         }
         return Ok(ProverMemoryMode::PatchedV2);
@@ -1234,12 +1226,12 @@ mod memory_mode_tests {
     }
 
     fn v2_lock() -> String {
-        // The real V2 lock contains all V1 patch revisions through its legacy verifier.
+        // Exercise legacy verifier entries alongside the current prover.
         let mut lock = v1_lock().replace(
             "name = \"privacy-prove\"",
             "name = \"privacy-circuit-verify\"",
         );
-        lock.push_str(&package("privacy-prove", "git+https://github.com/starkware-libs/proving?rev=e0035ffc8e08da270b8cb4a71f3708af70c2c775#e0035ffc8e08da270b8cb4a71f3708af70c2c775"));
+        lock.push_str(&package("privacy-prove", "git+https://github.com/starkware-libs/proving?rev=9ec459a77b4f10589b636a54d8e0ac50c63c05c6#9ec459a77b4f10589b636a54d8e0ac50c63c05c6"));
         lock
     }
 
@@ -1258,7 +1250,7 @@ mod memory_mode_tests {
     #[test]
     fn unknown_missing_or_ambiguous_provers_are_rejected() {
         assert!(prover_memory_mode("").is_err());
-        assert!(prover_memory_mode(&v2_lock().replace("e0035ffc", "ffffffff")).is_err());
+        assert!(prover_memory_mode(&v2_lock().replace("9ec459a7", "ffffffff")).is_err());
         assert!(prover_memory_mode(&(v1_lock() + &v2_lock())).is_err());
         assert!(prover_memory_mode("[[package]]\nname = \"privacy-prove\"\n").is_err());
     }

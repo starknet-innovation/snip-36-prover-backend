@@ -4,7 +4,7 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PROVING="$(cd "${1:-$ROOT/deps/low-memory-prover/proving-v2}" && pwd)"
-REV=e0035ffc8e08da270b8cb4a71f3708af70c2c775
+REV=9ec459a77b4f10589b636a54d8e0ac50c63c05c6
 [ "$(git -C "$PROVING" rev-parse HEAD)" = "$REV" ] || { echo "unsupported V2 checkout" >&2; exit 1; }
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
@@ -20,7 +20,7 @@ s=s.replace('@PRIVACY_VERIFY@',json.dumps(str(proving/'crates/privacy_circuit_ve
 (work/'Cargo.toml').write_text(s)
 PY
 TARGET="${CARGO_TARGET_DIR:-$ROOT/deps/low-memory-v2-target}"
-cargo +nightly-2026-01-15 build --release --locked --manifest-path "$WORK/Cargo.toml" --target-dir "$TARGET"
+cargo +nightly-2026-11-30 build --release --locked --manifest-path "$WORK/Cargo.toml" --target-dir "$TARGET"
 if /usr/bin/time -v true >/dev/null 2>&1; then TIME=(/usr/bin/time -v); else TIME=(/usr/bin/time -l); fi
 while read -r want name; do
   if ! "${TIME[@]}" "$TARGET/release/low-memory-v2-check" "$ROOT/vendor/low-memory-prover/check/fixtures/$name.pie.zip" "$WORK/$name.proof" "${2:-1}" 2> "$WORK/$name.log"; then

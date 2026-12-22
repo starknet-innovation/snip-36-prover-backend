@@ -43,9 +43,9 @@ concurrency:
 
 # Version pins — bump these to force a rebuild of cached deps.
 env:
-  SEQUENCER_TAG: 148de44521b49e32c5a675e287572768932cc99e
+  SEQUENCER_TAG: 1e9fb7a3c3aca31105a997a0f41e9928db913bc8
   PROVING_UTILS_REV: 0a97f45a15809e7b5a821b7adc49212af7b399f1
-  STWO_NIGHTLY: nightly-2026-01-15
+  STWO_NIGHTLY: nightly-2026-11-30
   EXPECTED_VIRTUAL_OS_PROGRAM_HASH: '0x1c7be3225dfb33359b3ba9ffbe1542b7da27879b6d89f47b967e512463fd324'
   SCARB_VERSION: 2.15.0
   STARKNET_FOUNDRY_VERSION: 0.60.0
@@ -73,7 +73,7 @@ jobs:
       # A cache key containing the source pins does not prove that the cached
       # prebuilt release was produced from those revisions.
       - name: Validate pinned deps release provenance
-        if: env.RUN_E2E == 'true'
+        if: env.RUN_E2E == 'true' && inputs.prover != 'source'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -155,7 +155,7 @@ jobs:
       # old caches that a source run could have populated during its post-step.
       - name: Cache prebuilt deps
         id: deps-cache
-        if: env.RUN_E2E == 'true'
+        if: env.RUN_E2E == 'true' && inputs.prover != 'source'
         uses: actions/cache/restore@v6
         with:
           path: |
@@ -165,7 +165,7 @@ jobs:
 
       - name: Provision deps (prebuilt release, source-build fallback)
         id: provision-deps
-        if: env.RUN_E2E == 'true' && steps.deps-cache.outputs.cache-hit != 'true'
+        if: env.RUN_E2E == 'true' && inputs.prover != 'source' && steps.deps-cache.outputs.cache-hit != 'true'
         run: |
           set -uo pipefail
           DEPS_RELEASE_TAG="$(cat deps-version)"
@@ -202,10 +202,7 @@ jobs:
       - name: Build patched runner from source
         if: env.RUN_E2E == 'true' && inputs.prover == 'source'
         run: |
-          # A prebuilt restore can overwrite this binary after source targets
-          # were cached. Force relinking instead of trusting stale fingerprints.
-          rm -f deps/sequencer/target/release/starknet_transaction_prover
-          ./snip36 setup --skip-prover
+          ./snip36 setup
           test -d deps/low-memory-prover/proving-v2
           grep -Fq '[patch."https://github.com/starkware-libs/proving"]' deps/sequencer/Cargo.toml
 
@@ -218,6 +215,7 @@ jobs:
       - name: Probe Starknet RPC from runner
         if: env.RUN_E2E == 'true'
         env:
+          EXPECTED_CHAIN_ID: ${{ inputs.network == 'mainnet' && '0x534e5f4d41494e' || '0x534e5f5345504f4c4941' }}
           STARKNET_RPC_URL: ${{ inputs.network == 'mainnet' && secrets.MAINNET_STARKNET_RPC_URL || secrets.SEPOLIA_STARKNET_RPC_URL }}
         shell: bash
         run: |
@@ -265,6 +263,12 @@ jobs:
             if ! jq -e . "$body" >/dev/null 2>&1; then
               echo "$method: non-JSON response body prefix:"
               print_body_prefix "$body"
+              rm -f "$body"
+              return 1
+            fi
+
+            if [[ "$method" == starknet_chainId ]] && ! jq -e --arg expected "$EXPECTED_CHAIN_ID" '.result == $expected' "$body" >/dev/null; then
+              echo "RPC chain ID does not match the selected network" >&2
               rm -f "$body"
               return 1
             fi

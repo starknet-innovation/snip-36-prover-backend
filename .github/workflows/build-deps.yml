@@ -27,9 +27,9 @@ permissions:
   contents: read
 
 env:
-  SEQUENCER_TAG: 148de44521b49e32c5a675e287572768932cc99e
+  SEQUENCER_TAG: 1e9fb7a3c3aca31105a997a0f41e9928db913bc8
   PROVING_UTILS_REV: 0a97f45a15809e7b5a821b7adc49212af7b399f1
-  STWO_NIGHTLY: nightly-2026-01-15
+  STWO_NIGHTLY: nightly-2026-11-30
 
 jobs:
   # Fail fast when a v* tag doesn't match the workspace version, when
@@ -147,7 +147,7 @@ jobs:
         run: |
           set -euo pipefail
           proving=deps/low-memory-prover/proving-v2
-          test "$(git -C "$proving" rev-parse HEAD)" = e0035ffc8e08da270b8cb4a71f3708af70c2c775
+          test "$(git -C "$proving" rev-parse HEAD)" = 9ec459a77b4f10589b636a54d8e0ac50c63c05c6
           grep -Fxq '[patch."https://github.com/starkware-libs/proving"]' deps/sequencer/Cargo.toml
           git -C "$proving" apply --reverse --check "$GITHUB_WORKSPACE/vendor/low-memory-prover/proving-v2.patch"
 
@@ -356,7 +356,7 @@ jobs:
             - proving-utils: `${{ env.PROVING_UTILS_REV }}`
             - Rust nightly: `${{ env.STWO_NIGHTLY }}`
             - prover memory mode: patched V2 low-memory (virtual-OS runner)
-            - V2 proving: `e0035ffc8e08da270b8cb4a71f3708af70c2c775`
+            - V2 proving: `9ec459a77b4f10589b636a54d8e0ac50c63c05c6`
             - V2 prover patch SHA256: `${{ steps.v2-patch.outputs.sha256 }}`
 
             **Usage:**

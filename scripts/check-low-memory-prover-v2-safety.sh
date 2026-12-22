@@ -3,11 +3,11 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PROVING="$(cd "${1:-$ROOT/deps/low-memory-prover/proving-v2}" && pwd)"
-REV=e0035ffc8e08da270b8cb4a71f3708af70c2c775
+REV=9ec459a77b4f10589b636a54d8e0ac50c63c05c6
 test "$(git -C "$PROVING" rev-parse HEAD)" = "$REV"
 git -C "$PROVING" apply --reverse --check "$ROOT/vendor/low-memory-prover/proving-v2.patch"
 TARGET="${CARGO_TARGET_DIR:-$ROOT/deps/low-memory-v2-safety-target}"
-CARGO=(cargo +nightly-2026-01-15)
+CARGO=(cargo +nightly-2026-11-30)
 ARGS=(--manifest-path "$PROVING/Cargo.toml" --target-dir "$TARGET")
 "${CARGO[@]}" test "${ARGS[@]}" -p stwo --features prover,parallel --release --lib
 "${CARGO[@]}" test "${ARGS[@]}" -p stwo --features prover --release --lib

@@ -1,7 +1,7 @@
 # Low-memory prover
 
 Version-specific ports of the [provably.fast frontier](https://stwo.provably.fast/).
-V1 and the current V2 stack (`privacy-prove` at `e0035ffc`) use their supported
+V1 and the current V2 stack (`privacy-prove` at `9ec459a7`) use their supported
 low-memory patch set by default when building dependencies from source:
 
 ```bash
@@ -18,7 +18,7 @@ reconstruction work.
 ## V2 port
 
 `proving-v2.patch` applies only to the exact `starkware-libs/proving` revision
-`e0035ffc8e08da270b8cb4a71f3708af70c2c775` pinned by sequencer `148de445`.
+`9ec459a77b4f10589b636a54d8e0ac50c63c05c6` pinned by sequencer `1e9fb7a3`.
 Setup rejects mixed monorepo revisions and patches all of that revision's
 workspace library dependencies together, without changing the V1 verifier.
 
@@ -55,7 +55,11 @@ A manual `daily-health.yml` run with `prover=source` builds the patched runner,
 checks both V2 fixture proofs, then executes the live counter and L2→L1 message
 tests. Normal daily/prebuilt runs do not exercise this source profile.
 
-### V2 measurements (2026-11-11)
+### Historical V2 measurements (2026-11-11)
+
+The measurements and on-chain results below refer to the earlier `e0035ffc`
+prover. The SHARP 8.0.2 port uses new stock proof hashes for `9ec459a7`.
+
 
 Same macOS arm64 host, pinned nightly, 14 Rayon threads, three alternating
 stock/profile runs per fixture (12 runs). Every proof was verified and matched
