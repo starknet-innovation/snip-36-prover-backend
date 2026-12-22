@@ -88,7 +88,7 @@ index 386cf120..f0d2315d 100644
          &component_log_sizes,
          pcs_config.fri_params.log_blowup_factor,
 diff --git a/crates/circuit_prover/src/witness/components/blake_g_gate.rs b/crates/circuit_prover/src/witness/components/blake_g_gate.rs
-index 07987701..0cf380e1 100644
+index 07987701..76493bf7 100644
 --- a/crates/circuit_prover/src/witness/components/blake_g_gate.rs
 +++ b/crates/circuit_prover/src/witness/components/blake_g_gate.rs
 @@ -169,40 +169,42 @@ pub fn write_trace(
@@ -164,7 +164,7 @@ index 07987701..0cf380e1 100644
  #[allow(clippy::useless_conversion)]
  #[allow(unused_variables)]
  #[allow(clippy::double_parens)]
-@@ -210,29 +212,22 @@ struct SubComponentInputs {
+@@ -210,29 +212,21 @@ struct SubComponentInputs {
  fn write_trace_simd(
      inputs: Vec<PackedInputType>,
      preprocessed_columns: Vec<Vec<PackedM31>>,
@@ -185,7 +185,7 @@ index 07987701..0cf380e1 100644
      let M31_128 = PackedM31::broadcast(M31::from(128));
      let M31_16 = PackedM31::broadcast(M31::from(16));
      let M31_256 = PackedM31::broadcast(M31::from(256));
-     let M31_378353459 = PackedM31::broadcast(M31::from(378353459));
+-    let M31_378353459 = PackedM31::broadcast(M31::from(378353459));
      let M31_4096 = PackedM31::broadcast(M31::from(4096));
 -    let M31_45448144 = PackedM31::broadcast(M31::from(45448144));
      let M31_512 = PackedM31::broadcast(M31::from(512));
@@ -196,7 +196,7 @@ index 07987701..0cf380e1 100644
      let UInt16_12 = PackedUInt16::broadcast(UInt16::from(12));
      let UInt16_7 = PackedUInt16::broadcast(UInt16::from(7));
      let UInt16_8 = PackedUInt16::broadcast(UInt16::from(8));
-@@ -252,594 +247,499 @@ fn write_trace_simd(
+@@ -252,624 +246,519 @@ fn write_trace_simd(
          blake_g_gate_multiplicity,
      ]: [Vec<PackedM31>; 11] = preprocessed_columns.try_into().unwrap();
 
@@ -464,12 +464,6 @@ index 07987701..0cf380e1 100644
 -                let xor_col28 = xor_tmp_754f3_16.as_m31();
 -                *row[28] = xor_col28;
 -                *sub_component_inputs.verify_bitwise_xor_8_b[0] = [
--                    split_16_low_part_size_8_output_tmp_754f3_7[0],
--                    split_16_low_part_size_8_output_tmp_754f3_11[0],
--                    xor_col28,
--                ];
--                *lookup_data.verify_bitwise_xor_8_b_0 = [
--                    M31_521092554,
 +                ],
 +            );
 +
@@ -495,6 +489,12 @@ index 07987701..0cf380e1 100644
                      split_16_low_part_size_8_output_tmp_754f3_7[0],
                      split_16_low_part_size_8_output_tmp_754f3_11[0],
                      xor_col28,
+-                ];
+-                *lookup_data.verify_bitwise_xor_8_b_0 = [
+-                    M31_521092554,
+-                    split_16_low_part_size_8_output_tmp_754f3_7[0],
+-                    split_16_low_part_size_8_output_tmp_754f3_11[0],
+-                    xor_col28,
 -                ];
 -
 -                // Bitwise Xor Num Bits 8 B.
@@ -684,12 +684,6 @@ index 07987701..0cf380e1 100644
 -                let xor_col38 = xor_tmp_754f3_38.as_m31();
 -                *row[38] = xor_col38;
 -                *sub_component_inputs.verify_bitwise_xor_12[1] = [
--                    split_16_low_part_size_12_output_tmp_754f3_29[0],
--                    split_16_low_part_size_12_output_tmp_754f3_33[0],
--                    xor_col38,
--                ];
--                *lookup_data.verify_bitwise_xor_12_1 = [
--                    M31_648362599,
 +                ],
 +            );
 +
@@ -715,6 +709,12 @@ index 07987701..0cf380e1 100644
                      split_16_low_part_size_12_output_tmp_754f3_29[0],
                      split_16_low_part_size_12_output_tmp_754f3_33[0],
                      xor_col38,
+-                ];
+-                *lookup_data.verify_bitwise_xor_12_1 = [
+-                    M31_648362599,
+-                    split_16_low_part_size_12_output_tmp_754f3_29[0],
+-                    split_16_low_part_size_12_output_tmp_754f3_33[0],
+-                    xor_col38,
 -                ];
 -
 -                // Bitwise Xor Num Bits 4.
@@ -812,6 +812,12 @@ index 07987701..0cf380e1 100644
 -                    split_16_low_part_size_8_output_tmp_754f3_55[0],
 -                ];
 -                *sub_component_inputs.verify_bitwise_xor_8[3] = [
+-                    split_16_low_part_size_8_output_tmp_754f3_49[0],
+-                    split_16_low_part_size_8_output_tmp_754f3_53[0],
+-                    ms_8_bits_col44,
+-                ];
+-                *lookup_data.verify_bitwise_xor_8_3 = [
+-                    M31_112558620,
 +                ],
 +            );
 +
@@ -898,12 +904,6 @@ index 07987701..0cf380e1 100644
                      split_16_low_part_size_8_output_tmp_754f3_53[0],
                      ms_8_bits_col44,
 -                ];
--                *lookup_data.verify_bitwise_xor_8_3 = [
--                    M31_112558620,
--                    split_16_low_part_size_8_output_tmp_754f3_49[0],
--                    split_16_low_part_size_8_output_tmp_754f3_53[0],
--                    ms_8_bits_col44,
--                ];
 -                *sub_component_inputs.verify_bitwise_xor_8[4] = [
 -                    ms_8_bits_col41,
 -                    ms_8_bits_col43,
@@ -916,12 +916,6 @@ index 07987701..0cf380e1 100644
 -                    split_16_low_part_size_8_output_tmp_754f3_57[0],
 -                ];
 -                *sub_component_inputs.verify_bitwise_xor_8[5] = [
--                    split_16_low_part_size_8_output_tmp_754f3_47[0],
--                    split_16_low_part_size_8_output_tmp_754f3_51[0],
--                    ms_8_bits_col45,
--                ];
--                *lookup_data.verify_bitwise_xor_8_5 = [
--                    M31_112558620,
 +                ],
 +            );
 +            *lookup_data.verify_bitwise_xor_8_4 = XorLookup::new(
@@ -934,6 +928,12 @@ index 07987701..0cf380e1 100644
                      split_16_low_part_size_8_output_tmp_754f3_47[0],
                      split_16_low_part_size_8_output_tmp_754f3_51[0],
                      ms_8_bits_col45,
+-                ];
+-                *lookup_data.verify_bitwise_xor_8_5 = [
+-                    M31_112558620,
+-                    split_16_low_part_size_8_output_tmp_754f3_47[0],
+-                    split_16_low_part_size_8_output_tmp_754f3_51[0],
+-                    ms_8_bits_col45,
 -                ];
 -
 -                // Verify Xor Rot 32 R 7.
@@ -1014,12 +1014,6 @@ index 07987701..0cf380e1 100644
 -                    split_16_low_part_size_9_output_tmp_754f3_69[0],
 -                ];
 -                *sub_component_inputs.verify_bitwise_xor_7[0] = [
--                    split_16_low_part_size_7_output_tmp_754f3_63[0],
--                    split_16_low_part_size_7_output_tmp_754f3_67[0],
--                    ms_7_bits_col50,
--                ];
--                *lookup_data.verify_bitwise_xor_7_0 = [
--                    M31_62225763,
 +                ],
 +            );
 +
@@ -1091,6 +1085,12 @@ index 07987701..0cf380e1 100644
                      split_16_low_part_size_7_output_tmp_754f3_67[0],
                      ms_7_bits_col50,
 -                ];
+-                *lookup_data.verify_bitwise_xor_7_0 = [
+-                    M31_62225763,
+-                    split_16_low_part_size_7_output_tmp_754f3_63[0],
+-                    split_16_low_part_size_7_output_tmp_754f3_67[0],
+-                    ms_7_bits_col50,
+-                ];
 -                *sub_component_inputs.verify_bitwise_xor_9[1] = [
 -                    ms_9_bits_col47,
 -                    ms_9_bits_col49,
@@ -1103,12 +1103,6 @@ index 07987701..0cf380e1 100644
 -                    split_16_low_part_size_9_output_tmp_754f3_71[0],
 -                ];
 -                *sub_component_inputs.verify_bitwise_xor_7[1] = [
--                    split_16_low_part_size_7_output_tmp_754f3_61[0],
--                    split_16_low_part_size_7_output_tmp_754f3_65[0],
--                    ms_7_bits_col51,
--                ];
--                *lookup_data.verify_bitwise_xor_7_1 = [
--                    M31_62225763,
 +                ],
 +            );
 +            *lookup_data.verify_bitwise_xor_9_1 = XorLookup::new(
@@ -1121,6 +1115,12 @@ index 07987701..0cf380e1 100644
                      split_16_low_part_size_7_output_tmp_754f3_61[0],
                      split_16_low_part_size_7_output_tmp_754f3_65[0],
                      ms_7_bits_col51,
+-                ];
+-                *lookup_data.verify_bitwise_xor_7_1 = [
+-                    M31_62225763,
+-                    split_16_low_part_size_7_output_tmp_754f3_61[0],
+-                    split_16_low_part_size_7_output_tmp_754f3_65[0],
+-                    ms_7_bits_col51,
 -                ];
 -
 -                *lookup_data.gate_0 = [
@@ -1191,66 +1191,56 @@ index 07987701..0cf380e1 100644
 +                ],
 +            );
 +
-+            *lookup_data.gate_0 = [
-+                M31_378353459,
++            *lookup_data.gate_0 = GateLookup::new(
 +                blake_g_gate_input_addr_a,
 +                input_a_limb_0_col0,
 +                input_a_limb_1_col1,
-+            ];
-+            *lookup_data.gate_1 = [
-+                M31_378353459,
++            );
++            *lookup_data.gate_1 = GateLookup::new(
 +                blake_g_gate_input_addr_b,
 +                input_b_limb_0_col2,
 +                input_b_limb_1_col3,
-+            ];
-+            *lookup_data.gate_2 = [
-+                M31_378353459,
++            );
++            *lookup_data.gate_2 = GateLookup::new(
 +                blake_g_gate_input_addr_c,
 +                input_c_limb_0_col4,
 +                input_c_limb_1_col5,
-+            ];
-+            *lookup_data.gate_3 = [
-+                M31_378353459,
++            );
++            *lookup_data.gate_3 = GateLookup::new(
 +                blake_g_gate_input_addr_d,
 +                input_d_limb_0_col6,
 +                input_d_limb_1_col7,
-+            ];
-+            *lookup_data.gate_4 = [
-+                M31_378353459,
++            );
++            *lookup_data.gate_4 = GateLookup::new(
 +                blake_g_gate_input_addr_f0,
 +                input_f0_limb_0_col8,
 +                input_f0_limb_1_col9,
-+            ];
-+            *lookup_data.gate_5 = [
-+                M31_378353459,
++            );
++            *lookup_data.gate_5 = GateLookup::new(
 +                blake_g_gate_input_addr_f1,
 +                input_f1_limb_0_col10,
 +                input_f1_limb_1_col11,
-+            ];
-+            *lookup_data.gate_6 = [
-+                M31_378353459,
++            );
++            *lookup_data.gate_6 = GateLookup::new(
 +                blake_g_gate_output_addr_a,
 +                input_a_tag_limb_0_col12,
 +                input_a_tag_limb_1_col13,
-+            ];
-+            *lookup_data.gate_7 = [
-+                M31_378353459,
++            );
++            *lookup_data.gate_7 = GateLookup::new(
 +                blake_g_gate_output_addr_b,
 +                input_b_tag_limb_0_col14,
 +                input_b_tag_limb_1_col15,
-+            ];
-+            *lookup_data.gate_8 = [
-+                M31_378353459,
++            );
++            *lookup_data.gate_8 = GateLookup::new(
 +                blake_g_gate_output_addr_c,
 +                input_c_tag_limb_0_col16,
 +                input_c_tag_limb_1_col17,
-+            ];
-+            *lookup_data.gate_9 = [
-+                M31_378353459,
++            );
++            *lookup_data.gate_9 = GateLookup::new(
 +                blake_g_gate_output_addr_d,
 +                input_d_tag_limb_0_col18,
 +                input_d_tag_limb_1_col19,
-+            ];
++            );
 +            *lookup_data.mults_0 = blake_g_gate_multiplicity;
 +        });
 +
@@ -1258,10 +1248,17 @@ index 07987701..0cf380e1 100644
  }
 
  #[derive(Uninitialized, IterMut, ParIterMut)]
-@@ -854,22 +754,22 @@ struct LookupData {
-     gate_7: Vec<[PackedM31; 4]>,
-     gate_8: Vec<[PackedM31; 4]>,
-     gate_9: Vec<[PackedM31; 4]>,
+ struct LookupData {
+-    gate_0: Vec<[PackedM31; 4]>,
+-    gate_1: Vec<[PackedM31; 4]>,
+-    gate_2: Vec<[PackedM31; 4]>,
+-    gate_3: Vec<[PackedM31; 4]>,
+-    gate_4: Vec<[PackedM31; 4]>,
+-    gate_5: Vec<[PackedM31; 4]>,
+-    gate_6: Vec<[PackedM31; 4]>,
+-    gate_7: Vec<[PackedM31; 4]>,
+-    gate_8: Vec<[PackedM31; 4]>,
+-    gate_9: Vec<[PackedM31; 4]>,
 -    verify_bitwise_xor_12_0: Vec<[PackedM31; 4]>,
 -    verify_bitwise_xor_12_1: Vec<[PackedM31; 4]>,
 -    verify_bitwise_xor_4_0: Vec<[PackedM31; 4]>,
@@ -1278,6 +1275,16 @@ index 07987701..0cf380e1 100644
 -    verify_bitwise_xor_8_b_1: Vec<[PackedM31; 4]>,
 -    verify_bitwise_xor_9_0: Vec<[PackedM31; 4]>,
 -    verify_bitwise_xor_9_1: Vec<[PackedM31; 4]>,
++    gate_0: Vec<GateLookup>,
++    gate_1: Vec<GateLookup>,
++    gate_2: Vec<GateLookup>,
++    gate_3: Vec<GateLookup>,
++    gate_4: Vec<GateLookup>,
++    gate_5: Vec<GateLookup>,
++    gate_6: Vec<GateLookup>,
++    gate_7: Vec<GateLookup>,
++    gate_8: Vec<GateLookup>,
++    gate_9: Vec<GateLookup>,
 +    verify_bitwise_xor_12_0: Vec<XorLookup>,
 +    verify_bitwise_xor_12_1: Vec<XorLookup>,
 +    verify_bitwise_xor_4_0: Vec<XorLookup>,
@@ -1297,7 +1304,7 @@ index 07987701..0cf380e1 100644
      mults_0: Vec<PackedM31>,
  }
 
-@@ -893,8 +793,8 @@ impl InteractionClaimGenerator {
+@@ -893,8 +782,8 @@ impl InteractionClaimGenerator {
          )
              .into_par_iter()
              .for_each(|(writer, values0, values1)| {
@@ -1308,7 +1315,7 @@ index 07987701..0cf380e1 100644
                  writer.write_frac(denom0 + denom1, denom0 * denom1);
              });
          col_gen.finalize_col();
-@@ -907,8 +807,8 @@ impl InteractionClaimGenerator {
+@@ -907,8 +796,8 @@ impl InteractionClaimGenerator {
          )
              .into_par_iter()
              .for_each(|(writer, values0, values1)| {
@@ -1319,7 +1326,7 @@ index 07987701..0cf380e1 100644
                  writer.write_frac(denom0 + denom1, denom0 * denom1);
              });
          col_gen.finalize_col();
-@@ -921,8 +821,8 @@ impl InteractionClaimGenerator {
+@@ -921,8 +810,8 @@ impl InteractionClaimGenerator {
          )
              .into_par_iter()
              .for_each(|(writer, values0, values1)| {
@@ -1330,7 +1337,7 @@ index 07987701..0cf380e1 100644
                  writer.write_frac(denom0 + denom1, denom0 * denom1);
              });
          col_gen.finalize_col();
-@@ -935,8 +835,8 @@ impl InteractionClaimGenerator {
+@@ -935,8 +824,8 @@ impl InteractionClaimGenerator {
          )
              .into_par_iter()
              .for_each(|(writer, values0, values1)| {
@@ -1341,7 +1348,7 @@ index 07987701..0cf380e1 100644
                  writer.write_frac(denom0 + denom1, denom0 * denom1);
              });
          col_gen.finalize_col();
-@@ -949,8 +849,8 @@ impl InteractionClaimGenerator {
+@@ -949,8 +838,8 @@ impl InteractionClaimGenerator {
          )
              .into_par_iter()
              .for_each(|(writer, values0, values1)| {
@@ -1352,7 +1359,7 @@ index 07987701..0cf380e1 100644
                  writer.write_frac(denom0 + denom1, denom0 * denom1);
              });
          col_gen.finalize_col();
-@@ -963,8 +863,8 @@ impl InteractionClaimGenerator {
+@@ -963,8 +852,8 @@ impl InteractionClaimGenerator {
          )
              .into_par_iter()
              .for_each(|(writer, values0, values1)| {
@@ -1363,7 +1370,7 @@ index 07987701..0cf380e1 100644
                  writer.write_frac(denom0 + denom1, denom0 * denom1);
              });
          col_gen.finalize_col();
-@@ -977,8 +877,8 @@ impl InteractionClaimGenerator {
+@@ -977,8 +866,8 @@ impl InteractionClaimGenerator {
          )
              .into_par_iter()
              .for_each(|(writer, values0, values1)| {
@@ -1374,7 +1381,7 @@ index 07987701..0cf380e1 100644
                  writer.write_frac(denom0 + denom1, denom0 * denom1);
              });
          col_gen.finalize_col();
-@@ -991,8 +891,8 @@ impl InteractionClaimGenerator {
+@@ -991,8 +880,8 @@ impl InteractionClaimGenerator {
          )
              .into_par_iter()
              .for_each(|(writer, values0, values1)| {
@@ -1383,13 +1390,68 @@ index 07987701..0cf380e1 100644
 +                let denom0: PackedQM31 = common_lookup_elements.combine(&values0.expand());
 +                let denom1: PackedQM31 = common_lookup_elements.combine(&values1.expand());
                  writer.write_frac(denom0 + denom1, denom0 * denom1);
+             });
+         col_gen.finalize_col();
+@@ -1001,8 +890,8 @@ impl InteractionClaimGenerator {
+         (col_gen.par_iter_mut(), &self.lookup_data.gate_0, &self.lookup_data.gate_1)
+             .into_par_iter()
+             .for_each(|(writer, values0, values1)| {
+-                let denom0: PackedQM31 = common_lookup_elements.combine(values0);
+-                let denom1: PackedQM31 = common_lookup_elements.combine(values1);
++                let denom0: PackedQM31 = common_lookup_elements.combine(&values0.expand());
++                let denom1: PackedQM31 = common_lookup_elements.combine(&values1.expand());
+                 writer.write_frac(denom0 + denom1, denom0 * denom1);
+             });
+         col_gen.finalize_col();
+@@ -1011,8 +900,8 @@ impl InteractionClaimGenerator {
+         (col_gen.par_iter_mut(), &self.lookup_data.gate_2, &self.lookup_data.gate_3)
+             .into_par_iter()
+             .for_each(|(writer, values0, values1)| {
+-                let denom0: PackedQM31 = common_lookup_elements.combine(values0);
+-                let denom1: PackedQM31 = common_lookup_elements.combine(values1);
++                let denom0: PackedQM31 = common_lookup_elements.combine(&values0.expand());
++                let denom1: PackedQM31 = common_lookup_elements.combine(&values1.expand());
+                 writer.write_frac(denom0 + denom1, denom0 * denom1);
+             });
+         col_gen.finalize_col();
+@@ -1021,8 +910,8 @@ impl InteractionClaimGenerator {
+         (col_gen.par_iter_mut(), &self.lookup_data.gate_4, &self.lookup_data.gate_5)
+             .into_par_iter()
+             .for_each(|(writer, values0, values1)| {
+-                let denom0: PackedQM31 = common_lookup_elements.combine(values0);
+-                let denom1: PackedQM31 = common_lookup_elements.combine(values1);
++                let denom0: PackedQM31 = common_lookup_elements.combine(&values0.expand());
++                let denom1: PackedQM31 = common_lookup_elements.combine(&values1.expand());
+                 writer.write_frac(denom0 + denom1, denom0 * denom1);
+             });
+         col_gen.finalize_col();
+@@ -1036,8 +925,8 @@ impl InteractionClaimGenerator {
+         )
+             .into_par_iter()
+             .for_each(|(writer, values0, values1, mults_0)| {
+-                let denom0: PackedQM31 = common_lookup_elements.combine(values0);
+-                let denom1: PackedQM31 = common_lookup_elements.combine(values1);
++                let denom0: PackedQM31 = common_lookup_elements.combine(&values0.expand());
++                let denom1: PackedQM31 = common_lookup_elements.combine(&values1.expand());
+                 writer.write_frac(-(denom0 + denom1) * *mults_0, denom0 * denom1);
+             });
+         col_gen.finalize_col();
+@@ -1051,8 +940,8 @@ impl InteractionClaimGenerator {
+         )
+             .into_par_iter()
+             .for_each(|(writer, values0, values1, mults_0)| {
+-                let denom0: PackedQM31 = common_lookup_elements.combine(values0);
+-                let denom1: PackedQM31 = common_lookup_elements.combine(values1);
++                let denom0: PackedQM31 = common_lookup_elements.combine(&values0.expand());
++                let denom1: PackedQM31 = common_lookup_elements.combine(&values1.expand());
+                 writer.write_frac(-(denom0 + denom1) * *mults_0, denom0 * denom1);
              });
          col_gen.finalize_col();
 diff --git a/crates/circuit_prover/src/witness/components/prelude.rs b/crates/circuit_prover/src/witness/components/prelude.rs
-index d142a58d..74803414 100644
+index d142a58d..dcf1c7d1 100644
 --- a/crates/circuit_prover/src/witness/components/prelude.rs
 +++ b/crates/circuit_prover/src/witness/components/prelude.rs
-@@ -74,3 +74,112 @@ pub fn pack_preprocessed_column(column: &[usize]) -> Vec<PackedM31> {
+@@ -74,3 +74,142 @@ pub fn pack_preprocessed_column(column: &[usize]) -> Vec<PackedM31> {
      let values: Vec<M31> = column.par_iter().map(|&v| M31::from(v)).collect();
      pack_values(&values)
  }
@@ -1432,6 +1494,28 @@ index d142a58d..74803414 100644
 +    }
 +}
 +
++// These gates refer to a full-width address and the two limbs of a u32.
++#[derive(Clone, Copy)]
++pub struct GateLookup {
++    address: PackedM31,
++    limbs: [[u16; N_LANES]; 2],
++}
++
++impl GateLookup {
++    pub fn new(address: PackedM31, low: PackedM31, high: PackedM31) -> Self {
++        Self {
++            address,
++            limbs: [low, high]
++                .map(|v| v.to_array().map(|x| u16::try_from(x.0).expect("wide gate limb"))),
++        }
++    }
++
++    pub fn expand(&self) -> [PackedM31; 4] {
++        let [low, high] = self.limbs.map(|v| PackedM31::from_array(v.map(|x| M31(u32::from(x)))));
++        [PackedM31::broadcast(M31(378353459)), self.address, low, high]
++    }
++}
++
 +// The BLAKE and triple-XOR components use at most 12-bit XOR operands.
 +// Share the compact triples between multiplicity counting and the interaction trace.
 +#[derive(Clone, Copy)]
@@ -1466,6 +1550,14 @@ index d142a58d..74803414 100644
 +#[cfg(test)]
 +mod compact_xor_tests {
 +    use super::*;
++
++    #[test]
++    fn retains_full_gate_addresses_and_maximum_limb() {
++        let [address, low, high] = [M31(123456789), M31(65535), M31(0)].map(PackedM31::broadcast);
++        let gate = GateLookup::new(address, low, high);
++        let expected = [PackedM31::broadcast(M31(378353459)), address, low, high];
++        assert_eq!(gate.expand().map(PackedM31::to_array), expected.map(PackedM31::to_array));
++    }
 +
 +    #[test]
 +    fn preserves_every_lane_and_relation() {
@@ -1503,7 +1595,7 @@ index d142a58d..74803414 100644
 +    }
 +}
 diff --git a/crates/circuit_prover/src/witness/components/triple_xor.rs b/crates/circuit_prover/src/witness/components/triple_xor.rs
-index 9e34971c..719ea585 100644
+index 9e34971c..c15e3086 100644
 --- a/crates/circuit_prover/src/witness/components/triple_xor.rs
 +++ b/crates/circuit_prover/src/witness/components/triple_xor.rs
 @@ -51,11 +51,6 @@ pub fn extract_component_inputs(
@@ -1544,7 +1636,7 @@ index 9e34971c..719ea585 100644
 
      (trace, Claim { log_size }, InteractionClaimGenerator { log_size, lookup_data })
  }
-@@ -109,18 +113,16 @@ pub fn write_trace(
+@@ -109,20 +113,17 @@ pub fn write_trace(
  fn write_trace_simd(
      inputs: Vec<PackedInputType>,
      preprocessed_columns: Vec<Vec<PackedM31>>,
@@ -1563,9 +1655,11 @@ index 9e34971c..719ea585 100644
 
 -    let M31_112558620 = PackedM31::broadcast(M31::from(112558620));
      let M31_256 = PackedM31::broadcast(M31::from(256));
-     let M31_378353459 = PackedM31::broadcast(M31::from(378353459));
+-    let M31_378353459 = PackedM31::broadcast(M31::from(378353459));
      let UInt16_8 = PackedUInt16::broadcast(UInt16::from(8));
-@@ -133,15 +135,10 @@ fn write_trace_simd(
+
+     let [
+@@ -133,15 +134,10 @@ fn write_trace_simd(
          mults,
      ]: [Vec<PackedM31>; 5] = preprocessed_columns.try_into().unwrap();
 
@@ -1583,7 +1677,7 @@ index 9e34971c..719ea585 100644
              let triple_xor_input_addr_0 = triple_xor_input_addr_0[row_index];
              let triple_xor_input_addr_1 = triple_xor_input_addr_1[row_index];
              let triple_xor_input_addr_2 = triple_xor_input_addr_2[row_index];
-@@ -239,17 +236,14 @@ fn write_trace_simd(
+@@ -239,17 +235,14 @@ fn write_trace_simd(
                      ^ (PackedUInt16::from_m31(split_16_low_part_size_8_output_tmp_b1429_5[0])));
              let xor_col16 = xor_tmp_b1429_16.as_m31();
              *row[16] = xor_col16;
@@ -1609,7 +1703,7 @@ index 9e34971c..719ea585 100644
 
              // Bitwise Xor Num Bits 8.
 
-@@ -257,10 +251,8 @@ fn write_trace_simd(
+@@ -257,10 +250,8 @@ fn write_trace_simd(
                  ^ (PackedUInt16::from_m31(ms_8_bits_col10)));
              let xor_col17 = xor_tmp_b1429_18.as_m31();
              *row[17] = xor_col17;
@@ -1621,7 +1715,7 @@ index 9e34971c..719ea585 100644
 
              // Bitwise Xor Num Bits 8.
 
-@@ -269,17 +261,14 @@ fn write_trace_simd(
+@@ -269,17 +260,14 @@ fn write_trace_simd(
                      ^ (PackedUInt16::from_m31(split_16_low_part_size_8_output_tmp_b1429_7[0])));
              let xor_col18 = xor_tmp_b1429_20.as_m31();
              *row[18] = xor_col18;
@@ -1647,7 +1741,7 @@ index 9e34971c..719ea585 100644
 
              // Bitwise Xor Num Bits 8.
 
-@@ -287,41 +276,29 @@ fn write_trace_simd(
+@@ -287,73 +275,60 @@ fn write_trace_simd(
                  ^ (PackedUInt16::from_m31(ms_8_bits_col11)));
              let xor_col19 = xor_tmp_b1429_22.as_m31();
              *row[19] = xor_col19;
@@ -1708,9 +1802,22 @@ index 9e34971c..719ea585 100644
 +                XorLookup::new(M31(112558620), [xor_col19, ms_8_bits_col13, ms_8_bits_col15]);
 
              *lookup_data.gate_0 =
-                 [M31_378353459, triple_xor_input_addr_0, input_a_limb_0_col0, input_a_limb_1_col1];
-@@ -337,7 +314,7 @@ fn write_trace_simd(
-             ];
+-                [M31_378353459, triple_xor_input_addr_0, input_a_limb_0_col0, input_a_limb_1_col1];
++                GateLookup::new(triple_xor_input_addr_0, input_a_limb_0_col0, input_a_limb_1_col1);
+             *lookup_data.gate_1 =
+-                [M31_378353459, triple_xor_input_addr_1, input_b_limb_0_col2, input_b_limb_1_col3];
++                GateLookup::new(triple_xor_input_addr_1, input_b_limb_0_col2, input_b_limb_1_col3);
+             *lookup_data.gate_2 =
+-                [M31_378353459, triple_xor_input_addr_2, input_c_limb_0_col4, input_c_limb_1_col5];
+-            *lookup_data.gate_3 = [
+-                M31_378353459,
++                GateLookup::new(triple_xor_input_addr_2, input_c_limb_0_col4, input_c_limb_1_col5);
++            *lookup_data.gate_3 = GateLookup::new(
+                 triple_xor_output_addr,
+                 input_a_xor_b_xor_c_limb_0_col6,
+                 input_a_xor_b_xor_c_limb_1_col7,
+-            ];
++            );
              *lookup_data.mults_0 = mults[row_index];
          });
 -    (trace, lookup_data, sub_component_inputs)
@@ -1718,10 +1825,11 @@ index 9e34971c..719ea585 100644
  }
 
  #[derive(Uninitialized, IterMut, ParIterMut)]
-@@ -346,14 +323,14 @@ struct LookupData {
-     gate_1: Vec<[PackedM31; 4]>,
-     gate_2: Vec<[PackedM31; 4]>,
-     gate_3: Vec<[PackedM31; 4]>,
+ struct LookupData {
+-    gate_0: Vec<[PackedM31; 4]>,
+-    gate_1: Vec<[PackedM31; 4]>,
+-    gate_2: Vec<[PackedM31; 4]>,
+-    gate_3: Vec<[PackedM31; 4]>,
 -    verify_bitwise_xor_8_0: Vec<[PackedM31; 4]>,
 -    verify_bitwise_xor_8_1: Vec<[PackedM31; 4]>,
 -    verify_bitwise_xor_8_2: Vec<[PackedM31; 4]>,
@@ -1730,6 +1838,10 @@ index 9e34971c..719ea585 100644
 -    verify_bitwise_xor_8_5: Vec<[PackedM31; 4]>,
 -    verify_bitwise_xor_8_6: Vec<[PackedM31; 4]>,
 -    verify_bitwise_xor_8_7: Vec<[PackedM31; 4]>,
++    gate_0: Vec<GateLookup>,
++    gate_1: Vec<GateLookup>,
++    gate_2: Vec<GateLookup>,
++    gate_3: Vec<GateLookup>,
 +    verify_bitwise_xor_8_0: Vec<XorLookup>,
 +    verify_bitwise_xor_8_1: Vec<XorLookup>,
 +    verify_bitwise_xor_8_2: Vec<XorLookup>,
@@ -1741,7 +1853,7 @@ index 9e34971c..719ea585 100644
      mults_0: Vec<PackedM31>,
  }
 
-@@ -377,8 +354,8 @@ impl InteractionClaimGenerator {
+@@ -377,8 +352,8 @@ impl InteractionClaimGenerator {
          )
              .into_par_iter()
              .for_each(|(writer, values0, values1)| {
@@ -1752,7 +1864,7 @@ index 9e34971c..719ea585 100644
                  writer.write_frac(denom0 + denom1, denom0 * denom1);
              });
          col_gen.finalize_col();
-@@ -391,8 +368,8 @@ impl InteractionClaimGenerator {
+@@ -391,8 +366,8 @@ impl InteractionClaimGenerator {
          )
              .into_par_iter()
              .for_each(|(writer, values0, values1)| {
@@ -1763,7 +1875,7 @@ index 9e34971c..719ea585 100644
                  writer.write_frac(denom0 + denom1, denom0 * denom1);
              });
          col_gen.finalize_col();
-@@ -405,8 +382,8 @@ impl InteractionClaimGenerator {
+@@ -405,8 +380,8 @@ impl InteractionClaimGenerator {
          )
              .into_par_iter()
              .for_each(|(writer, values0, values1)| {
@@ -1774,7 +1886,7 @@ index 9e34971c..719ea585 100644
                  writer.write_frac(denom0 + denom1, denom0 * denom1);
              });
          col_gen.finalize_col();
-@@ -419,8 +396,8 @@ impl InteractionClaimGenerator {
+@@ -419,8 +394,8 @@ impl InteractionClaimGenerator {
          )
              .into_par_iter()
              .for_each(|(writer, values0, values1)| {
@@ -1783,6 +1895,28 @@ index 9e34971c..719ea585 100644
 +                let denom0: PackedQM31 = common_lookup_elements.combine(&values0.expand());
 +                let denom1: PackedQM31 = common_lookup_elements.combine(&values1.expand());
                  writer.write_frac(denom0 + denom1, denom0 * denom1);
+             });
+         col_gen.finalize_col();
+@@ -429,8 +404,8 @@ impl InteractionClaimGenerator {
+         (col_gen.par_iter_mut(), &self.lookup_data.gate_0, &self.lookup_data.gate_1)
+             .into_par_iter()
+             .for_each(|(writer, values0, values1)| {
+-                let denom0: PackedQM31 = common_lookup_elements.combine(values0);
+-                let denom1: PackedQM31 = common_lookup_elements.combine(values1);
++                let denom0: PackedQM31 = common_lookup_elements.combine(&values0.expand());
++                let denom1: PackedQM31 = common_lookup_elements.combine(&values1.expand());
+                 writer.write_frac(denom0 + denom1, denom0 * denom1);
+             });
+         col_gen.finalize_col();
+@@ -444,8 +419,8 @@ impl InteractionClaimGenerator {
+         )
+             .into_par_iter()
+             .for_each(|(writer, values0, values1, &mults_0)| {
+-                let denom0: PackedQM31 = common_lookup_elements.combine(values0);
+-                let denom1: PackedQM31 = common_lookup_elements.combine(values1);
++                let denom0: PackedQM31 = common_lookup_elements.combine(&values0.expand());
++                let denom1: PackedQM31 = common_lookup_elements.combine(&values1.expand());
+                 writer.write_frac(denom1 - denom0 * mults_0, denom0 * denom1);
              });
          col_gen.finalize_col();
 diff --git a/crates/circuit_prover/src/witness/components/verify_bitwise_xor_4.rs b/crates/circuit_prover/src/witness/components/verify_bitwise_xor_4.rs
@@ -3148,7 +3282,7 @@ index 9161151a..923fc804 100644
 -pub const CIRCUIT_STORE_POLYNOMIALS_COEFFICIENTS: bool = true;
 +pub const CIRCUIT_STORE_POLYNOMIALS_COEFFICIENTS: bool = false;
 diff --git a/crates/privacy_prove/src/lib.rs b/crates/privacy_prove/src/lib.rs
-index da8b88a7..dc5ae406 100644
+index da8b88a7..d68ba440 100644
 --- a/crates/privacy_prove/src/lib.rs
 +++ b/crates/privacy_prove/src/lib.rs
 @@ -7,7 +7,7 @@ use std::error::Error;
@@ -3169,7 +3303,7 @@ index da8b88a7..dc5ae406 100644
  };
  use circuit_serialize::serialize::CircuitSerialize;
  use circuit_verifier::verify::CircuitConfig;
-@@ -68,14 +68,19 @@ use crate::consts::{
+@@ -68,14 +68,17 @@ use crate::consts::{
      CAIRO_PROVER_PARAMS, CAIRO_RUN_CONFIG, CIRCUIT_STORE_POLYNOMIALS_COEFFICIENTS,
  };
 
@@ -3186,8 +3320,6 @@ index da8b88a7..dc5ae406 100644
 -    pub cairo_verifier_config: CairoVerifierConfig,
 -    pub circuit_preprocessed_tree: CommitmentTreeProver<SimdBackend, Blake2sMerkleChannel>,
 -    pub preprocessed_circuit: PreprocessedCircuit,
-+    // Shared only by proofs using this exact trace, lifting size and twiddle tree.
-+    cairo_preprocessed_tree: LazyPrecompute<CommitmentTreeProver<SimdBackend, Blake2sMerkleChannel>>,
 +    pub cairo_verifier_config: Arc<CairoVerifierConfig>,
 +    pub circuit_preprocessed_tree:
 +        LazyPrecompute<CommitmentTreeProver<SimdBackend, Blake2sMerkleChannel>>,
@@ -3195,7 +3327,7 @@ index da8b88a7..dc5ae406 100644
      pub circuit_config: CircuitConfig,
      pub proof_config: ProofConfig,
  }
-@@ -105,14 +110,13 @@ pub fn prepare_recursive_prover_precomputes()
+@@ -105,14 +108,13 @@ pub fn prepare_recursive_prover_precomputes()
  -> Result<Arc<RecursiveProverPrecomputes>, Box<dyn Error>> {
      let _span = span!(Level::INFO, "prepare_privacy_recursiveprover_precomputes").entered();
 
@@ -3212,7 +3344,7 @@ index da8b88a7..dc5ae406 100644
      let LiftingSizePolicy::Fixed(cairo_lifting_log_size) = CAIRO_PROVER_PARAMS.lifting_size_policy
      else {
          panic!("Only LiftingSizePolicy::Fixed is supported with a precomputed preprocessed tree");
-@@ -121,46 +125,57 @@ pub fn prepare_recursive_prover_precomputes()
+@@ -121,45 +123,39 @@ pub fn prepare_recursive_prover_precomputes()
 
      // Precompute twiddles.
      let max_domain_size = max(cairo_lifting_log_size, circuit_lifting_log_size);
@@ -3251,22 +3383,6 @@ index da8b88a7..dc5ae406 100644
 -        circuit_config.config.preprocessed_lifting_log_size,
 -        &base_column_pool,
 -    );
-+    let trace = cairo_preprocessed_trace.clone();
-+    let cairo_twiddles = twiddles.clone();
-+    let cairo_pool = base_column_pool.clone();
-+    let cairo_preprocessed_tree: LazyPrecompute<_> = LazyLock::new(Box::new(move || {
-+        let polys = SimdBackend::interpolate_columns_pooled(
-+            gen_trace(trace), &cairo_twiddles, &cairo_pool,
-+        );
-+        CommitmentTreeProver::<SimdBackend, Blake2sMerkleChannel>::new(
-+            polys,
-+            CAIRO_PCS_CONFIG.fri_params.log_blowup_factor,
-+            &cairo_twiddles,
-+            CAIRO_PROVER_PARAMS.store_polynomials_coefficients,
-+            cairo_lifting_log_size,
-+            &cairo_pool,
-+        )
-+    }));
 +    // The circuit preprocessing is not needed until the Cairo proof has been released.
 +    let config = cairo_verifier_config.clone();
 +    let preprocessed_circuit: Arc<LazyPrecompute<PreprocessedCircuit>> =
@@ -3293,19 +3409,64 @@ index da8b88a7..dc5ae406 100644
          cairo_preprocessed_trace,
 -        cairo_preprocessed_tree,
          cairo_verifier_config,
-+        cairo_preprocessed_tree,
          circuit_preprocessed_tree,
          preprocessed_circuit,
-         circuit_config,
-@@ -216,6 +231,7 @@ pub fn privacy_recursive_prove(
+@@ -196,6 +192,17 @@ pub fn privacy_recursive_prove_large(pie: CairoPie) -> Result<PrivacyProofOutput
+     build_privacy_proof_output(proof, &preprocessed_root, output_preimage)
+ }
+
++// macOS keeps freed allocations between proofs. Ask malloc to release unused
++// pages at phase boundaries, outside the per-stripe and per-column loops.
++#[cfg(target_os = "macos")]
++fn release_unused_pages() {
++    unsafe extern "C" {
++        fn malloc_zone_pressure_relief(zone: *mut core::ffi::c_void, goal: usize) -> usize;
++    }
++    // SAFETY: malloc/malloc.h specifies null for all zones and zero for maximum relief.
++    unsafe { malloc_zone_pressure_relief(core::ptr::null_mut(), 0) };
++}
++
+ pub fn privacy_recursive_prove(
+     pie: CairoPie,
+     precomputes: Arc<RecursiveProverPrecomputes>,
+@@ -206,16 +213,35 @@ pub fn privacy_recursive_prove(
+     let (prover_input, output_preimage) = run_privacy_bootloader(pie)?;
+
+     info!("Generate the cairo proof");
++    // Own this tree per proof so its evaluations can be reused by the circuit leg.
++    let cairo_polys = SimdBackend::interpolate_columns(
++        gen_trace(precomputes.cairo_preprocessed_trace.clone()),
++        &precomputes.twiddles,
++    );
++    let LiftingSizePolicy::Fixed(lifting) = CAIRO_PROVER_PARAMS.lifting_size_policy else {
++        unreachable!("privacy proving uses fixed lifting");
++    };
++    let cairo_tree = CommitmentTreeProver::<SimdBackend, Blake2sMerkleChannel>::new(
++        cairo_polys,
++        CAIRO_PCS_CONFIG.fri_params.log_blowup_factor,
++        &precomputes.twiddles,
++        CAIRO_PROVER_PARAMS.store_polynomials_coefficients,
++        lifting,
++        &precomputes.base_column_pool,
++    );
+     let cairo_proof = prove_cairo_with_precompute(
+         &precomputes.base_column_pool,
+         &precomputes.twiddles,
+         precomputes.cairo_preprocessed_trace.clone(),
+-        MaybeOwned::Borrowed(&precomputes.cairo_preprocessed_tree),
++        MaybeOwned::Owned(cairo_tree),
+         prover_input,
+         CAIRO_PROVER_PARAMS,
      )?;
      info!("Prepare the cairo proof for the cairo-circuit verifier");
      let (proof, serialized_aux_data) = prepare_cairo_proof_for_circuit_verifier(&cairo_proof);
 +    drop(cairo_proof);
++    #[cfg(target_os = "macos")]
++    release_unused_pages();
 
      info!("Build the cairo-circuit verifier context");
      let output_hash = compute_privacy_bootloader_output_hash(&output_preimage);
-@@ -229,10 +245,10 @@ pub fn privacy_recursive_prove(
+@@ -229,10 +255,10 @@ pub fn privacy_recursive_prove(
          return Err("Circuit is not valid".into());
      };
      pad_context(&mut context);
@@ -3318,6 +3479,15 @@ index da8b88a7..dc5ae406 100644
          &precomputes.base_column_pool,
          &precomputes.twiddles,
          &precomputes.preprocessed_circuit,
+@@ -247,6 +273,8 @@ pub fn privacy_recursive_prove(
+     info!("Serialize and compress the proof");
+     let mut proof_bytes: Vec<u8> = vec![];
+     proof_qm31s.serialize(&mut proof_bytes);
++    #[cfg(target_os = "macos")]
++    release_unused_pages();
+
+     build_privacy_proof_output(
+         proof_bytes,
 diff --git a/crates/prover/src/debug_tools/relation_tracker.rs b/crates/prover/src/debug_tools/relation_tracker.rs
 index 683e3aff..f2bf074a 100644
 --- a/crates/prover/src/debug_tools/relation_tracker.rs
