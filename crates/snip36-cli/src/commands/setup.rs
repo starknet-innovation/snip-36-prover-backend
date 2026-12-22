@@ -287,17 +287,18 @@ pub async fn run(args: SetupArgs, env_file: Option<&std::path::Path>) -> Result<
         pb.enable_steady_tick(Duration::from_millis(200));
 
         // Select explicitly even when cargo run exports RUSTUP_TOOLCHAIN.
-        run_cmd_in(
+        run_cmd(
             "cargo",
             &[
                 &format!("+{standalone_nightly}"),
                 "build",
                 "--release",
                 "--locked",
+                "--manifest-path",
+                &proving_utils_dir.join("Cargo.toml").to_string_lossy(),
                 "-p",
                 "stwo-run-and-prove",
             ],
-            &proving_utils_dir,
         )
         .await?;
         pb.finish_and_clear();
