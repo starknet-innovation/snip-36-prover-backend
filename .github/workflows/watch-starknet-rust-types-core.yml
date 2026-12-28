@@ -25,7 +25,7 @@ jobs:
           set -euo pipefail
 
           url="https://raw.githubusercontent.com/software-mansion/starknet-rust/master/Cargo.toml"
-          toml=$(curl -fsSL "$url")
+          toml=$(curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors "$url")
 
           pin=$(printf '%s\n' "$toml" \
             | awk '/^starknet-types-core[[:space:]]*=/ {print; exit}' \
